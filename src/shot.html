@@ -287,8 +287,15 @@ let padDown = false; $('pad').addEventListener('pointerdown', e => { padDown = t
 
 // ───── 소리 ─────
 const SND = { on: true, ac: null, noise: null };
-function sndInit() { if (SND.ac) { if (SND.ac.state === 'suspended') SND.ac.resume(); return; } const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-  SND.ac = new AC(); const n = SND.ac.sampleRate * 0.3, b = SND.ac.createBuffer(1, n, SND.ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; SND.noise = b; }
+// 아이폰: ① 무음 스위치가 켜져 있으면 이런 소리는 막힌다 → 오디오 세션을 '재생'으로 (iOS 16.4 부터), 그 앞 판은 소리 없는 오디오를 틀어 둔다
+//         ② 새로 만든 장치가 멈춘 채로 시작한다 → 손가락 동작 안에서 resume
+function sndWake() { const ac = SND.ac; if (ac && ac.state !== 'running') { const p = ac.resume(); if (p && p.catch) p.catch(() => {}); } }
+function sndSilent() { if (SND.sil) return; try { const n = 4000, b = new Uint8Array(44 + n), v = new DataView(b.buffer), w = (o, t) => { for (let i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i); };
+    w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true); b.fill(128, 44);
+    const a = SND.sil = new Audio(URL.createObjectURL(new Blob([b], { type: 'audio/wav' }))); a.loop = true; a.setAttribute('playsinline', ''); const p = a.play(); if (p && p.catch) p.catch(() => { SND.sil = null; }); } catch (e) {} }
+function sndInit() { if (SND.ac) { sndWake(); return; } const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; else if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) sndSilent(); } catch (e) {}
+  SND.ac = new AC(); const n = SND.ac.sampleRate * 0.3, b = SND.ac.createBuffer(1, n, SND.ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; SND.noise = b; sndWake(); }
 function sndBurst(type, freq, q, dur, vol) { const ac = SND.ac, t = ac.currentTime, src = ac.createBufferSource(), f = ac.createBiquadFilter(), gn = ac.createGain(); src.buffer = SND.noise; f.type = type; f.frequency.value = freq; f.Q.value = q; gn.gain.setValueAtTime(vol, t); gn.gain.exponentialRampToValueAtTime(0.0008, t + dur); src.connect(f).connect(gn).connect(ac.destination); src.start(t); src.stop(t + dur + 0.02); }
 function sndTone(f0, f1, dur, vol) { const ac = SND.ac, t = ac.currentTime, o = ac.createOscillator(), gn = ac.createGain(); o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur); gn.gain.setValueAtTime(vol, t); gn.gain.exponentialRampToValueAtTime(0.0008, t + dur); o.connect(gn).connect(ac.destination); o.start(t); o.stop(t + dur + 0.02); }
 function sndPlay(kind, vol) { if (!SND.on || !SND.ac) return; vol = Math.max(0.15, Math.min(1, vol));
@@ -324,6 +331,8 @@ $('seek').oninput = e => { if (S.sim) seekTo(e.target.value / 1000 * S.sim.dur);
 $('prevBtn').onclick = () => { const ts = S.sim.ev.map(e => e.t).filter(t => t < S.t - 0.03); seekTo(ts.length ? ts[ts.length - 1] : 0); };
 $('nextBtn').onclick = () => { const t = S.sim.ev.map(e => e.t).find(t => t > S.t + 0.005); seekTo(t != null ? t + 0.004 : S.sim.dur); };
 $('slowBtn').onclick = e => { S.slow = !S.slow; e.currentTarget.setAttribute('aria-pressed', S.slow); };
+['touchend', 'click'].forEach(t => document.addEventListener(t, () => { if (SND.on) sndInit(); }, { passive: true }));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) sndWake(); });
 $('sndBtn').onclick = e => { SND.on = !SND.on; e.currentTarget.setAttribute('aria-pressed', SND.on); };
 $('tipC').onclick = () => { S.tipX = S.tipY = 0; toAim(); render(); };
 $('aimL').onclick = () => { S.angle += 0.25 * Math.PI / 180; toAim(); render(); };

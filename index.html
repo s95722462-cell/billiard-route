@@ -2,8 +2,17 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<title>3쿠션 길 찾기</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}img{max-width:100%}</style>
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0c0f0e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="3쿠션">
 </head>
 <body>
 <title>3쿠션 길 찾기</title>
@@ -403,8 +412,15 @@ function select(i) {
 }
 // ───── 소리: 파일 없이 만들어 냄 (큐 타구 · 공 맞는 소리 · 쿠션) ─────
 const SND = { on: true, ac: null, noise: null };
-function sndInit() { if (SND.ac) { if (SND.ac.state === 'suspended') SND.ac.resume(); return; } const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-  SND.ac = new AC(); const n = SND.ac.sampleRate * 0.3, b = SND.ac.createBuffer(1, n, SND.ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; SND.noise = b; }
+// 아이폰: ① 무음 스위치가 켜져 있으면 이런 소리는 막힌다 → 오디오 세션을 '재생'으로 (iOS 16.4 부터), 그 앞 판은 소리 없는 오디오를 틀어 둔다
+//         ② 새로 만든 장치가 멈춘 채로 시작한다 → 손가락 동작 안에서 resume
+function sndWake() { const ac = SND.ac; if (ac && ac.state !== 'running') { const p = ac.resume(); if (p && p.catch) p.catch(() => {}); } }
+function sndSilent() { if (SND.sil) return; try { const n = 4000, b = new Uint8Array(44 + n), v = new DataView(b.buffer), w = (o, t) => { for (let i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i); };
+    w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true); b.fill(128, 44);
+    const a = SND.sil = new Audio(URL.createObjectURL(new Blob([b], { type: 'audio/wav' }))); a.loop = true; a.setAttribute('playsinline', ''); const p = a.play(); if (p && p.catch) p.catch(() => { SND.sil = null; }); } catch (e) {} }
+function sndInit() { if (SND.ac) { sndWake(); return; } const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; else if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) sndSilent(); } catch (e) {}
+  SND.ac = new AC(); const n = SND.ac.sampleRate * 0.3, b = SND.ac.createBuffer(1, n, SND.ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; SND.noise = b; sndWake(); }
 function sndBurst(type, freq, q, dur, vol) { const ac = SND.ac, t = ac.currentTime, src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
   src.buffer = SND.noise; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur); src.connect(f).connect(g).connect(ac.destination); src.start(t); src.stop(t + dur + 0.02); }
 function sndTone(f0, f1, dur, vol) { const ac = SND.ac, t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
@@ -414,6 +430,8 @@ function sndPlay(kind, vol) { if (!SND.on || !SND.ac) return; vol = Math.max(0.1
   else if (kind === 'c') { sndBurst('lowpass', 420, 0.7, 0.09, 0.8 * vol); sndTone(150, 70, 0.11, 0.5 * vol); }            // 쿠션: 낮은 "툭"
   else { sndBurst('bandpass', 1500, 0.9, 0.05, 0.8 * vol); sndTone(700, 380, 0.06, 0.4 * vol); } }                         // 큐: "톡"
 $('sndBtn').onclick = e => { SND.on = !SND.on; e.currentTarget.setAttribute('aria-pressed', SND.on); };
+['touchend', 'click'].forEach(t => document.addEventListener(t, () => { if (SND.on) sndInit(); }, { passive: true }));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) sndWake(); });
 $('playBtn').onclick = () => { if (!S.sim) return; sndInit(); S.playing = true; S.playT0 = performance.now() + 200; let ei = 0, struck = false; const evs = S.sim.ev.slice().sort((a, b) => a.t - b.t);
   const loop = () => { if (!S.playing) return; draw(); const ts = (performance.now() - S.playT0) / 1000 * (S.slow ? 0.4 : 1);
     if (!struck && ts >= 0) { struck = true; sndPlay('q', 0.8); }
@@ -432,7 +450,7 @@ addEventListener('resize', layout);
 layout();
 </script>
 
-<style>.gnav{position:fixed;left:0;right:0;bottom:0;z-index:50;display:flex;justify-content:center;gap:8px;padding:8px 12px calc(8px + env(safe-area-inset-bottom,0px));background:rgba(14,18,16,.94);border-top:1px solid #26302b;backdrop-filter:blur(8px)}.gnav a{flex:0 1 200px;text-align:center;font:600 14px "IBM Plex Sans KR","Malgun Gothic",system-ui,sans-serif;color:#9aa59e;text-decoration:none;padding:10px 14px;border-radius:999px;border:1px solid transparent}.gnav a[aria-current="page"]{color:#0e1210;background:#e9ede8}body{padding-bottom:76px!important}</style>
-<nav class="gnav" aria-label="화면"><a href="./" aria-current="page">길 찾기</a><a href="system.html">시스템</a><a href="shot.html">샷 연습</a></nav>
+<style>.gnav{position:fixed;left:0;right:0;bottom:0;z-index:50;display:flex;justify-content:center;gap:8px;padding:8px 12px calc(8px + env(safe-area-inset-bottom,0px));background:rgba(14,18,16,.94);border-top:1px solid #26302b;backdrop-filter:blur(8px)}.gnav a{flex:0 1 200px;text-align:center;font:600 14px "IBM Plex Sans KR","Malgun Gothic",system-ui,sans-serif;color:#9aa59e;text-decoration:none;padding:6px 14px 7px;border-radius:14px;border:1px solid transparent;display:flex;flex-direction:column;align-items:center;gap:2px}.gnav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.gnav a[aria-current="page"]{color:#0e1210;background:#e9ede8}body{padding-bottom:88px!important}</style>
+<nav class="gnav" aria-label="화면"><a href="./" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2.2"/><circle cx="18" cy="19" r="2.2"/><path d="M6 7.2V14a3 3 0 0 0 6 0V10a3 3 0 0 1 6 0v6.8"/></svg>길 찾기</a><a href="system.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="8" width="19" height="8" rx="1.5"/><path d="M6.5 8v3.2M10.2 8v3.2M13.8 8v3.2M17.5 8v3.2"/></svg>시스템</a><a href="shot.html"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"/></svg>샷 연습</a></nav>
 </body>
 </html>
