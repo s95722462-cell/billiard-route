@@ -1,6 +1,6 @@
 {
- "name": "3쿠션 길 찾기",
- "short_name": "3쿠션",
+ "name": "3쿠션 내비",
+ "short_name": "3쿠션 내비",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",

@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<title>3쿠션 길 찾기</title>
+<title>3쿠션 내비</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}img{max-width:100%}</style>
 <link rel="icon" type="image/png" href="favicon.png">
@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="3쿠션">
+<meta name="apple-mobile-web-app-title" content="3쿠션 내비">
 </head>
 <body>
 <title>3쿠션 길 찾기</title>
@@ -450,6 +450,31 @@ addEventListener('resize', layout);
 layout();
 </script>
 
+<style>.ginfo{max-width:1000px;margin:26px auto 8px;padding:0 16px;font:400 12px/1.6 "IBM Plex Sans KR","Malgun Gothic",system-ui,sans-serif;color:#77827b}.ginfo p{margin:0 0 6px}.ginfo summary{cursor:pointer;color:#8b968f}.ginfo pre{white-space:pre-wrap;font:400 11px/1.5 ui-monospace,Consolas,monospace;color:#77827b;margin:8px 0 0}</style>
+<footer class="ginfo"><p>연습용 참고 도구입니다. 공의 움직임은 이론 계산이라 실제 당구대 · 공 · 천 상태에 따라 다를 수 있습니다. 개인 정보를 모으거나 보내지 않습니다.</p><p>© GEN SYSTEM</p><details><summary>오픈 소스 라이선스</summary><pre>3D 보기: three.js 0.160.0
+
+The MIT License
+
+Copyright © 2010-2023 three.js authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the &quot;Software&quot;), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+</pre></details></footer>
 <style>.gnav{position:fixed;left:0;right:0;bottom:0;z-index:50;display:flex;justify-content:center;gap:8px;padding:8px 12px calc(8px + env(safe-area-inset-bottom,0px));background:rgba(14,18,16,.94);border-top:1px solid #26302b;backdrop-filter:blur(8px)}.gnav a{flex:0 1 200px;text-align:center;font:600 14px "IBM Plex Sans KR","Malgun Gothic",system-ui,sans-serif;color:#9aa59e;text-decoration:none;padding:6px 14px 7px;border-radius:14px;border:1px solid transparent;display:flex;flex-direction:column;align-items:center;gap:2px}.gnav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.gnav a[aria-current="page"]{color:#0e1210;background:#e9ede8}body{padding-bottom:88px!important}</style>
 <nav class="gnav" aria-label="화면"><a href="./" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2.2"/><circle cx="18" cy="19" r="2.2"/><path d="M6 7.2V14a3 3 0 0 0 6 0V10a3 3 0 0 1 6 0v6.8"/></svg>길 찾기</a><a href="system.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="8" width="19" height="8" rx="1.5"/><path d="M6.5 8v3.2M10.2 8v3.2M13.8 8v3.2M17.5 8v3.2"/></svg>시스템</a><a href="shot.html"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"/></svg>샷 연습</a></nav>
 </body>

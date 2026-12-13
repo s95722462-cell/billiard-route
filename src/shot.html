@@ -318,7 +318,7 @@ function shoot() { sndInit(); const sim = S.sim = simulate(S.pos, { angle: S.ang
   $('evList').innerHTML = sim.ev.slice(0, 14).map(e => e.k === 'b'
     ? `<li data-t="${e.t}"><i>●</i><span>${BALL[e.ball]} 맞힘<small>두께 ${thickName(e.thick ?? 0)}</small></span></li>`
     : `<li data-t="${e.t}"><i>${e.n}</i><span>${RAIL[e.side]} · ${e.run > 0 ? '<b class="c-run">순회전</b>' : e.run < 0 ? '<b class="c-rev">역회전</b>' : '회전 거의 없음'}<small>들어간 각 ${(e.inA * 57.3).toFixed(0)}° → 나간 각 ${(e.outA * 57.3).toFixed(0)}° ${e.outA > e.inA + 0.03 ? '(넓어짐)' : e.outA < e.inA - 0.03 ? '(좁아짐)' : ''}</small></span></li>`).join('');
-  $('hint').textContent = V3.on ? '치고 나면 일어서서 당구대 전체를 봅니다. 좌우로 끌면 둘러봅니다. 쿠션 자리의 초록 = 순회전, 빨강 = 역회전. 멈춘 자리에서 계속하려면 「이어서 치기」.' : '동그라미 번호 = 쿠션 순서. 초록 = 순회전(각이 넓어짐), 빨강 = 역회전(각이 좁아짐). ◀ ▶ 로 장면마다 넘겨 보세요.';
+  $('hint').textContent = shotHint();
   sndPlay('q', 0.8); play(); }
 function play() { if (!S.sim) return; if (S.t >= S.sim.dur - 1e-6) { S.t = 0; S.evDone = 0; } S.playing = true; S.last = performance.now(); $('pauseBtn').textContent = '멈춤'; requestAnimationFrame(tick); }
 function tick(now) { if (!S.playing || !S.sim) return; const d = Math.min(0.05, (now - S.last) / 1000) * (S.slow ? 0.25 : 1); S.last = now; S.t = Math.min(S.sim.dur, S.t + d);
@@ -358,6 +358,7 @@ function move(p) { if (drag === 'aim') { const c = S.pos[0]; if (Math.hypot(p.x 
 const V3 = { on: false, ready: false, cam: 'cue', az: 0.45, el: 0.36, rad: 3.1, eye: 0.26, back: 0.62, look: 0 };
 const HINT2D = '공을 끌어 옮기고, 당구대 빈 곳을 끌어 겨냥하세요. 점선이 겨냥선, 빈 동그라미가 수구가 닿는 자리입니다.';
 const HINT3D = { cue: '엎드려 수구 너머로 보는 모습입니다. 공을 끌면 옮겨지고, 빈 곳을 좌우로 끌면 겨냥이 돌고, 위아래로 끌면 눈높이가 바뀝니다.', stand: '서서 보는 모습입니다. 공을 끌면 옮겨지고, 빈 곳을 끌면 당구대 둘레를 돕니다. 두 손가락으로 벌리면 가까워집니다.', top: '위에서 내려다본 모습입니다. 공을 끌어 옮기고, 빈 곳을 끌어 겨냥합니다.' };
+function shotHint() { return V3.on ? '치고 나면 일어서서 당구대 전체를 봅니다. 좌우로 끌면 둘러봅니다. 쿠션 자리의 초록 = 순회전, 빨강 = 역회전. 멈춘 자리에서 계속하려면 「이어서 치기」.' : '동그라미 번호 = 쿠션 순서. 초록 = 순회전(각이 넓어짐), 빨강 = 역회전(각이 좁아짐). ◀ ▶ 로 장면마다 넘겨 보세요.'; }
 function aimHint() { return V3.on ? HINT3D[V3.cam] : HINT2D; }
 const c3 = $('tbl3');
 function load3() { return new Promise((ok, no) => { if (window.THREE) return ok(); const el = document.createElement('script'); el.src = 'three.min.js'; el.onload = ok; el.onerror = no; document.head.appendChild(el); }); }
@@ -419,7 +420,7 @@ function draw3() { const sim = S.sim, fi = frameIdx(), f = sim ? sim.frames[fi] 
     cam.up.set(0, 1, 0); cam.position.set(lx, ly, lz); cam.lookAt(tx3, 0.0, tz3); }
   V3.rdr.render(V3.scene, cam); }
 document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { const want = b.dataset.view === '3d';
-  const apply = on => { V3.on = on; document.querySelectorAll('[data-view]').forEach(x => x.setAttribute('aria-pressed', (x.dataset.view === '3d') === on)); c3.hidden = !on; cv.hidden = on; $('camSeg').hidden = !on; if (!S.sim) $('hint').textContent = aimHint(); layout(); };
+  const apply = on => { V3.on = on; document.querySelectorAll('[data-view]').forEach(x => x.setAttribute('aria-pressed', (x.dataset.view === '3d') === on)); c3.hidden = !on; cv.hidden = on; $('camSeg').hidden = !on; $('hint').textContent = S.sim ? shotHint() : aimHint(); layout(); };
   if (!want) return apply(false); if (V3.ready) return apply(true);
   $('hint').textContent = '3D 를 준비하는 중…'; load3().then(() => { init3(); apply(true); }).catch(err => { console.error(err); apply(false); $('hint').textContent = '3D 를 불러오지 못했습니다. 평면으로 봅니다.'; }); });
 document.querySelectorAll('[data-cam]').forEach(b => b.onclick = () => { V3.cam = b.dataset.cam; document.querySelectorAll('[data-cam]').forEach(x => x.setAttribute('aria-pressed', x === b)); if (!S.sim) $('hint').textContent = aimHint(); render(); });
