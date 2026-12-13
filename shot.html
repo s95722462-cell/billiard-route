@@ -24,7 +24,13 @@ h1{margin:0;font:700 20px/1.2 var(--f)}
 @media (max-width:880px){.main{grid-template-columns:1fr}.top p{text-align:left;margin-left:0}}
 .stage{min-width:0;display:grid;justify-items:center;gap:8px}
 #tbl{display:block;touch-action:none;max-width:100%;border-radius:10px;cursor:crosshair}
-.bar{display:grid;grid-template-columns:auto auto auto 1fr auto auto;gap:6px;align-items:center;width:100%;max-width:1000px}
+.seekT{font:500 12px var(--f);color:var(--muted);min-width:5.2ch;text-align:right;white-space:nowrap}
+.seekT b{font:700 17px var(--n);color:var(--gold)}
+.bar2{display:flex;flex-wrap:wrap;gap:6px;align-items:center;width:100%;max-width:1000px}
+.barNote{font:400 12px var(--f);color:var(--dim);margin-left:6px}
+#seek.pwr{accent-color:var(--gold)}
+@media (max-width:620px){.bar{grid-template-columns:auto auto auto auto 1fr!important}.bar .seekT{order:8;text-align:left}.bar #seek{order:9;grid-column:2/-1;min-height:36px}}
+.bar{display:grid;grid-template-columns:auto auto auto auto 1fr auto auto;gap:6px;align-items:center;width:100%;max-width:1000px}
 .btn{font:600 14px var(--f);background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:6px;min-height:42px;padding:0 14px;cursor:pointer}
 .btn.go{background:var(--gold);border-color:var(--gold);color:#17120a;padding:0 22px}
 .btn[aria-pressed="true"]{border-color:#3a4640;background:#1e2622;color:var(--ink)}
@@ -80,10 +86,12 @@ button:focus-visible,canvas:focus-visible,input:focus-visible{outline:2px solid 
         <button class="btn go" id="shootBtn">치기</button>
         <button class="btn" id="pauseBtn" disabled>멈춤</button>
         <button class="btn" id="prevBtn" disabled aria-label="앞 장면">◀</button>
-        <input type="range" id="seek" min="0" max="1000" value="0" disabled aria-label="재생 위치">
+        <output id="seekT" class="seekT">힘 <b>5</b></output>
+        <input type="range" id="seek" min="1" max="10" step="0.5" value="5" aria-label="힘">
         <button class="btn" id="nextBtn" disabled aria-label="다음 장면">▶</button>
         <button class="btn" id="slowBtn" aria-pressed="false">느리게</button>
       </div>
+      <div class="bar2"><button class="btn" id="againBtn">다시 겨냥</button><button class="btn" id="resetBtn">처음 배치</button><span class="barNote" id="barNote">막대 = 큐의 힘. 치고 나면 재생 위치로 바뀝니다.</span></div>
       <p class="hint" id="hint">공을 끌어 옮기고, 당구대 빈 곳을 끌어 겨냥하세요. 점선이 겨냥선, 빈 동그라미가 수구가 닿는 자리입니다.</p>
     </section>
 
@@ -102,8 +110,7 @@ button:focus-visible,canvas:focus-visible,input:focus-visible{outline:2px solid 
       </section>
 
       <section class="box">
-        <p class="lab">힘 · 겨냥 미세 조정</p>
-        <div class="pw"><input type="range" id="power" min="1" max="10" step="0.5" value="5" aria-label="힘"><output id="powerT">5</output></div>
+        <p class="lab">겨냥 미세 조정</p>
         <div class="fine"><button class="btn" id="aimL" aria-label="겨냥 왼쪽으로">↺</button><output id="aimT"></output><button class="btn" id="aimR" aria-label="겨냥 오른쪽으로">↻</button></div>
       </section>
 
@@ -124,7 +131,6 @@ button:focus-visible,canvas:focus-visible,input:focus-visible{outline:2px solid 
         <p class="lab">결과</p>
         <p class="verdict" id="verdict">아직 치지 않았습니다</p>
         <ol class="ev" id="evList"></ol>
-        <div class="row2"><button class="btn" id="againBtn">다시 겨냥</button><button class="btn" id="resetBtn">처음 배치</button></div>
       </section>
     </aside>
   </div>
@@ -145,9 +151,11 @@ S.angle = Math.atan2(S.pos[1].y - S.pos[0].y, S.pos[1].x - S.pos[0].x) + 0.022;
 const RAIL = { T: '위 장축', B: '아래 장축', L: '왼쪽 단축', R: '오른쪽 단축' }, BALL = ['수구', '빨간 공', '노란 공'];
 
 // 한 번 치기: 위치와 수구의 속도 · 회전을 장면마다 기록
+// 밀림(스쿼트): 옆 당점을 주면 수구가 큐 방향에서 반대쪽으로 조금 비켜 나간다 (Alciatore TP A-31)
+function squirtOf(tipX) { const b = tipX / 3 * PHY.tipMax; return Math.atan(2.5 * b * Math.sqrt(1 - b * b) / (1 + PHY.endMass + 2.5 * (1 - b * b))); }
 function simulate(pos, shot) {
   const P = PHY, G = P.g, b = pos.map(p => ({ x: p.x, y: p.y, vx: 0, vy: 0, sx: 0, sy: 0, E: 0 }));
-  const V = speedOf(shot.power), tx = shot.tipX / 3 * P.tipMax, ty = shot.tipY / 3 * P.tipMax, ang = shot.angle + Math.atan(2.5 * tx * Math.sqrt(1 - tx * tx) / (1 + P.endMass + 2.5 * (1 - tx * tx))), dx = Math.cos(ang), dy = Math.sin(ang);
+  const V = speedOf(shot.power), tx = shot.tipX / 3 * P.tipMax, ty = shot.tipY / 3 * P.tipMax, ang = shot.angle + squirtOf(shot.tipX), dx = Math.cos(ang), dy = Math.sin(ang);
   b[0].vx = V * dx; b[0].vy = V * dy; b[0].sx = 2.5 * V * ty * dx; b[0].sy = 2.5 * V * ty * dy; b[0].E = 2.5 * V * tx;
   const frames = [], ev = []; let t = 0, step = 0, first = -1, second = -1, cush = 0, cushAtSecond = -1;
   const snap = () => { const f = new Float32Array(11), c = b[0]; for (let i = 0; i < 3; i++) { f[i*2] = b[i].x; f[i*2+1] = b[i].y; } f[6] = c.vx; f[7] = c.vy; f[8] = c.sx; f[9] = c.sy; f[10] = c.E; frames.push(f); };
@@ -186,7 +194,7 @@ function simulate(pos, shot) {
 }
 
 // ───── 겨냥선: 수구가 처음 닿는 곳 (공이면 두께도) ─────
-function aimInfo() { const c = S.pos[0], dx = Math.cos(S.angle), dy = Math.sin(S.angle); let best = { d: 1e9, ball: 0 };
+function aimInfo() { const go = S.angle + squirtOf(S.tipX), c = S.pos[0], dx = Math.cos(go), dy = Math.sin(go); /* go = 수구가 실제로 나가는 방향 (밀림 포함) */ let best = { d: 1e9, ball: 0 };
   for (let j = 1; j < 3; j++) { const ox = S.pos[j].x - c.x, oy = S.pos[j].y - c.y, along = ox * dx + oy * dy, perp = ox * dy - oy * dx; if (along <= 0 || Math.abs(perp) >= 2 * R) continue;
     const d = along - Math.sqrt(4 * R * R - perp * perp); if (d < best.d) best = { d, ball: j, thick: 1 - Math.abs(perp) / (2 * R), sideRight: perp > 0 }; }
   let dw = 1e9; if (dx > 0) dw = Math.min(dw, (W - R - c.x) / dx); if (dx < 0) dw = Math.min(dw, (R - c.x) / dx); if (dy > 0) dw = Math.min(dw, (H - R - c.y) / dy); if (dy < 0) dw = Math.min(dw, (R - c.y) / dy);
@@ -252,8 +260,8 @@ function texts() { const st = curState(), sp = Math.hypot(st.vx, st.vy), rps = M
   const fx = v => Math.abs(v) < 0.05 ? '가운데' : null;
   $('tipXt').innerHTML = fx(S.tipX) || `<b class="c-side">${S.tipX > 0 ? '오른쪽' : '왼쪽'}</b> <b>${Math.abs(S.tipX).toFixed(1)}</b>팁`;
   $('tipYt').innerHTML = fx(S.tipY) || `${S.tipY > 0 ? '위 (밀어치기)' : '아래 (끌어치기)'} <b>${Math.abs(S.tipY).toFixed(1)}</b>팁`;
-  const a = aimInfo(); $('thickT').innerHTML = a.ball ? `${BALL[a.ball]} <b>${thickName(a.thick)}</b>` : '쿠션 먼저';
-  $('aimT').innerHTML = `겨냥 <b>${(((S.angle * 180 / Math.PI) % 360 + 360) % 360).toFixed(1)}°</b>`; $('powerT').textContent = S.power;
+  const a = aimInfo(); const sq = squirtOf(S.tipX) * 180 / Math.PI; $('thickT').innerHTML = (a.ball ? `${BALL[a.ball]} ${a.sideRight ? '왼쪽' : '오른쪽'} <b>${thickName(a.thick)}</b>` : '쿠션 먼저') + (Math.abs(sq) > 0.05 ? `<br><small>밀림 ${Math.abs(sq).toFixed(1)}° ${sq > 0 ? '왼쪽' : '오른쪽'}으로 (겨냥선에 반영됨)</small>` : '');
+  $('aimT').innerHTML = `겨냥 <b>${(((S.angle * 180 / Math.PI) % 360 + 360) % 360).toFixed(1)}°</b>`;
   if (S.sim) { $('seek').value = Math.round(S.t / S.sim.dur * 1000); document.querySelectorAll('#evList li').forEach(li => li.classList.toggle('on', +li.dataset.t <= S.t)); } }
 // 당점 판
 function drawPad() { const c = $('pad').getContext('2d'), X = 66, Y = 66, r = 58; c.clearRect(0, 0, 132, 132);
@@ -275,8 +283,12 @@ function sndPlay(kind, vol) { if (!SND.on || !SND.ac) return; vol = Math.max(0.1
   if (kind === 'b') { sndBurst('bandpass', 3200, 1.2, 0.035, 0.9 * vol); sndTone(2400, 1700, 0.05, 0.35 * vol); } else if (kind === 'c') { sndBurst('lowpass', 420, 0.7, 0.09, 0.8 * vol); sndTone(150, 70, 0.11, 0.5 * vol); } else { sndBurst('bandpass', 1500, 0.9, 0.05, 0.8 * vol); sndTone(700, 380, 0.06, 0.4 * vol); } }
 
 // ───── 치기 · 재생 ─────
-function enable(on) { ['pauseBtn', 'prevBtn', 'nextBtn', 'seek'].forEach(id => $(id).disabled = !on); }
-function toAim() { if (!S.sim) return; S.sim = null; S.playing = false; S.t = 0; enable(false); $('seek').value = 0; $('pauseBtn').textContent = '멈춤'; $('verdict').textContent = '아직 치지 않았습니다'; $('verdict').className = 'verdict'; $('evList').innerHTML = '';
+function enable(on) { ['pauseBtn', 'prevBtn', 'nextBtn'].forEach(id => $(id).disabled = !on); seekMode(); }
+// 막대 하나를 두 가지로: 치기 전 = 큐의 힘(1~10), 친 뒤 = 재생 위치
+function seekMode() { const k = $('seek'), rp = !!S.sim; k.classList.toggle('pwr', !rp);
+  if (rp) { k.min = 0; k.max = 1000; k.step = 1; k.value = Math.round(S.t / S.sim.dur * 1000); k.setAttribute('aria-label', '재생 위치'); $('seekT').innerHTML = '재생'; $('barNote').textContent = '막대 = 재생 위치. 힘을 바꾸려면 「다시 겨냥」.'; }
+  else { k.min = 1; k.max = 10; k.step = 0.5; k.value = S.power; k.setAttribute('aria-label', '힘'); $('seekT').innerHTML = '힘 <b>' + S.power + '</b>'; $('barNote').textContent = '막대 = 큐의 힘. 치고 나면 재생 위치로 바뀝니다.'; } }
+function toAim() { if (!S.sim) return; S.sim = null; S.playing = false; S.t = 0; enable(false); $('pauseBtn').textContent = '멈춤'; $('verdict').textContent = '아직 치지 않았습니다'; $('verdict').className = 'verdict'; $('evList').innerHTML = '';
   $('hint').textContent = aimHint(); }
 function shoot() { sndInit(); const sim = S.sim = simulate(S.pos, { angle: S.angle, tipX: S.tipX, tipY: S.tipY, power: S.power }); S.t = 0; S.evDone = 0; enable(true);
   const nC = sim.ev.filter(e => e.k === 'c').length, v = $('verdict');
@@ -296,17 +308,16 @@ function tick(now) { if (!S.playing || !S.sim) return; const d = Math.min(0.05, 
 function seekTo(t) { if (!S.sim) return; S.playing = false; $('pauseBtn').textContent = '이어 보기'; S.t = Math.max(0, Math.min(S.sim.dur, t)); S.evDone = S.sim.ev.filter(e => e.t <= S.t).length; render(); }
 $('shootBtn').onclick = () => { if (S.sim) { S.sim = null; } shoot(); };
 $('pauseBtn').onclick = () => { if (!S.sim) return; if (S.playing) { S.playing = false; $('pauseBtn').textContent = '이어 보기'; } else play(); };
-$('seek').oninput = e => seekTo(e.target.value / 1000 * S.sim.dur);
+$('seek').oninput = e => { if (S.sim) seekTo(e.target.value / 1000 * S.sim.dur); else { S.power = +e.target.value; $('seekT').innerHTML = '힘 <b>' + S.power + '</b>'; render(); } };
 $('prevBtn').onclick = () => { const ts = S.sim.ev.map(e => e.t).filter(t => t < S.t - 0.03); seekTo(ts.length ? ts[ts.length - 1] : 0); };
 $('nextBtn').onclick = () => { const t = S.sim.ev.map(e => e.t).find(t => t > S.t + 0.005); seekTo(t != null ? t + 0.004 : S.sim.dur); };
 $('slowBtn').onclick = e => { S.slow = !S.slow; e.currentTarget.setAttribute('aria-pressed', S.slow); };
 $('sndBtn').onclick = e => { SND.on = !SND.on; e.currentTarget.setAttribute('aria-pressed', SND.on); };
 $('tipC').onclick = () => { S.tipX = S.tipY = 0; toAim(); render(); };
-$('power').oninput = e => { S.power = +e.target.value; toAim(); render(); };
 $('aimL').onclick = () => { S.angle += 0.25 * Math.PI / 180; toAim(); render(); };
 $('aimR').onclick = () => { S.angle -= 0.25 * Math.PI / 180; toAim(); render(); };
 $('againBtn').onclick = () => { toAim(); render(); };
-$('resetBtn').onclick = () => { S.sim = { }; toAim(); S.pos = START.map(p => ({ ...p })); S.angle = Math.atan2(S.pos[1].y - S.pos[0].y, S.pos[1].x - S.pos[0].x) + 0.022; render(); };
+$('resetBtn').onclick = () => { S.sim = { dur: 1 }; toAim(); S.pos = START.map(p => ({ ...p })); S.angle = Math.atan2(S.pos[1].y - S.pos[0].y, S.pos[1].x - S.pos[0].x) + 0.022; render(); };
 
 // 당구대 조작: 공 가까이 = 공 옮기기, 그 밖 = 겨냥
 let drag = null;
@@ -384,6 +395,7 @@ c3.addEventListener('pointermove', e => { const p = ptrs.get(e.pointerId); if (!
 ['pointerup', 'pointercancel'].forEach(t => c3.addEventListener(t, e => { ptrs.delete(e.pointerId); pinch0 = 0; }));
 c3.addEventListener('wheel', e => { e.preventDefault(); zoom3(e.deltaY > 0 ? 1.08 : 0.93); render(); }, { passive: false });
 addEventListener('resize', layout);
+seekMode();
 layout();
 </script>
 <style>.gnav{position:fixed;left:0;right:0;bottom:0;z-index:50;display:flex;justify-content:center;gap:8px;padding:8px 12px calc(8px + env(safe-area-inset-bottom,0px));background:rgba(14,18,16,.94);border-top:1px solid #26302b;backdrop-filter:blur(8px)}.gnav a{flex:0 1 200px;text-align:center;font:600 14px "IBM Plex Sans KR","Malgun Gothic",system-ui,sans-serif;color:#9aa59e;text-decoration:none;padding:10px 14px;border-radius:999px;border:1px solid transparent}.gnav a[aria-current="page"]{color:#0e1210;background:#e9ede8}body{padding-bottom:76px!important}</style>
