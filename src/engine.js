@@ -1,6 +1,8 @@
 // 3쿠션 길 찾기 계산 엔진 — 페이지와 워커가 같이 씀 (문자열로 워커에 넣음)
 const TABLE = { W: 2.844, H: 1.422, R: 0.03075 };
-const PHY = { g: 9.81, muS: 0.2, muR: 0.016, eBall: 0.94, eCush: 0.72, muC: 0.2, eDecay: 0.3, tipMax: 0.55, squirt: 0.012 };
+// 값의 근거 (2026-12-13): 구름 저항 · 옆 회전 감소는 캐롬 측정값(Han 2005, 약 0.004 · 0.12~0.15) 쪽으로, 당점 한계는 큐 미스 한계 0.5R(Alciatore TP A-30),
+// 밀림은 TP A-31 식에 공/큐 끝 질량비 30 을 넣음(캐롬 큐 측정값은 없어 포켓볼 값을 빌림). 쿠션 반발 · 공끼리 반발은 그대로.
+const PHY = { g: 9.81, muS: 0.2, muR: 0.005, eBall: 0.94, eCush: 0.72, muC: 0.2, eDecay: 0.14, tipMax: 0.5, endMass: 30 };
 const speedOf = p => 0.6 * p - 0.1;
 
 // 한 번 치기. rec>0 이면 rec 걸음마다 위치 기록 (재생용). early=true 면 판정 끝나는 즉시 멈춤 (검색용)
@@ -8,7 +10,7 @@ function simulate(pos, shot, dt, rec, early) {
   const { W, H, R } = TABLE, P = PHY, g = P.g;
   const b = pos.map(p => ({ x: p.x, y: p.y, vx: 0, vy: 0, sx: 0, sy: 0, E: 0 }));
   const V = speedOf(shot.power), tx = shot.tipX / 3 * P.tipMax, ty = shot.tipY / 3 * P.tipMax;
-  const ang = shot.angle + P.squirt * shot.tipX / 3, dx = Math.cos(ang), dy = Math.sin(ang);
+  const bq = tx, ang = shot.angle + Math.atan(2.5 * bq * Math.sqrt(1 - bq * bq) / (1 + P.endMass + 2.5 * (1 - bq * bq))), dx = Math.cos(ang), dy = Math.sin(ang);   // 밀림: Alciatore TP A-31
   b[0].vx = V * dx; b[0].vy = V * dy; b[0].sx = 2.5 * V * ty * dx; b[0].sy = 2.5 * V * ty * dy; b[0].E = 2.5 * V * tx;
   const frames = [], ev = [];
   let t = 0, step = 0, first = -1, second = -1, cush = 0, fail = false;

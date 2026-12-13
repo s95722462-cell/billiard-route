@@ -89,7 +89,7 @@ button:focus-visible,canvas:focus-visible{outline:2px solid var(--first);outline
     <div class="seg" role="group" aria-label="모드">
       <button data-mode="calc" aria-pressed="true">계산</button><button data-mode="quiz" aria-pressed="false">연습</button><button data-mode="learn" aria-pressed="false">배우기</button>
     </div>
-    <div class="chips"><span>대대 <b>2,844 × 1,422</b> mm</span><span>공 <b>61.5</b> mm</span><span>장축 <b>8</b>칸 · 단축 <b>4</b>칸</span></div>
+    <div class="chips"><span>대대 <b>2,844 × 1,422</b> mm</span><span>공 <b>61.5</b> mm</span><span>장축 <b>8</b>칸 · 단축 <b>4</b>칸</span><span>포인트 기준 읽기</span></div>
   </header>
 
   <div class="main">
@@ -124,7 +124,7 @@ button:focus-visible,canvas:focus-visible{outline:2px solid var(--first);outline
 
       <section class="box" id="readBox" aria-live="polite">
         <div class="read">
-          <div class="r c-cue"><i></i><span>수구 수<small>출발 · 아래 장축 10~50, 단축 50~90</small></span><b id="vA">–</b></div>
+          <div class="r c-cue"><i></i><span>수구 수<small>출발 · 아래 장축 10~50, 단축 60·70·80</small></span><b id="vA">–</b></div>
           <div class="r c-first"><i></i><span>1쿠션 수<small>겨냥 · 위 장축</small></span><b id="vB">–</b></div>
           <div class="r c-third"><i></i><span>3쿠션 수<small>도착 · 아래 장축</small></span><b id="vC">–</b></div>
         </div>
@@ -165,8 +165,9 @@ button:focus-visible,canvas:focus-visible{outline:2px solid var(--first);outline
         <details><summary>기준과 한계</summary>
           <ol>
             <li>3쿠션 수 = 노란 공을 맞힐 아래 장축 지점. 한 포인트가 10.</li>
-            <li>수구 수 = 겨냥선을 뒤로 늘여 레일에 닿는 곳. 아래 장축은 한 포인트 5(코너 50), 단축은 한 포인트 10(50·60·70·80·90).</li>
+            <li>수구 수 = 겨냥선을 뒤로 늘여 레일에 닿는 곳. 아래 장축은 한 포인트 5(코너 50), 단축은 한 포인트 10(60·70·80). 80 위는 자료마다 숫자가 달라 넣지 않았습니다.</li>
             <li>1쿠션 수 = 수구 수 − 3쿠션 수. 위 장축 한 포인트가 10.</li>
+            <li>수구 수와 1쿠션 수는 레일에 박힌 포인트를 지나는 선으로 읽습니다(공이 쿠션에 닿는 자리는 그보다 조금 앞). 3쿠션 수는 쿠션 날에서 읽습니다.</li>
             <li>눈금 계산은 기준값입니다. 천·쿠션 상태에 따라 3분의 1 포인트쯤 달라지니 쳐 보고 보정을 맞추세요. 늘 짧게 떨어지면 + 쪽.</li>
           </ol>
         </details>
@@ -178,7 +179,7 @@ button:focus-visible,canvas:focus-visible{outline:2px solid var(--first);outline
 <script>
 // ───── 대대 치수 (2.844 × 1.422 m, 공 61.5 mm). 장축 8칸 · 단축 4칸 ─────
 const W = 2.844, H = 1.422, R = 0.03075, M = 0.2, MB = 0.33;
-const DU = W / 8, DV = H / 4;
+const DU = W / 8, DV = H / 4, DM = 0.08;   // DM = 쿠션 날에서 레일 포인트까지 (약 8 cm 로 둠)
 const $ = id => document.getElementById(id);
 const cv = $('tbl'), g = cv.getContext('2d');
 const START = { cue:{x:2.2,y:0.35}, obj:{x:0.86,y:0.16} };
@@ -191,10 +192,13 @@ const cueNumShort = y => 50 + 10 * (y / DV);        // 오른쪽 단축 수구 �
 
 // 수구를 지나 위 장축 xb 를 겨냥하는 선 → 뒤로 늘여 닿는 레일과 수구 수
 function lineOf(cue, xb) {
-  const xa = cue.x + (cue.x - xb) * cue.y / (H - cue.y);          // 아래 장축과 만나는 x
-  if (xa <= W) return { xb, A: cueNumLong(xa), B: railNum(xb), org: [xa, 0], rail: 'long' };
-  const y = cue.y - (W - cue.x) * (H - cue.y) / (cue.x - xb);     // 오른쪽 단축과 만나는 y
-  return { xb, A: cueNumShort(y), B: railNum(xb), org: [W, y], rail: 'short' };
+  // xb = 위 레일 포인트 줄(y = H + DM)에서 겨냥하는 자리. 수구 수도 포인트 줄에서 읽는다 (표준: 포인트를 지나는 선)
+  const up = H + DM - cue.y, hit = cue.x + (xb - cue.x) * (H - R - cue.y) / up;      // hit = 공이 실제로 쿠션에 닿는 x
+  const xa = cue.x + (cue.x - xb) * (cue.y + DM) / up;                                // 아래 포인트 줄과 만나는 x
+  if (xa <= W) return { xb, hit, A: cueNumLong(xa), B: railNum(xb), org: [xa, -DM], rail: 'long' };
+  const y = cue.y - (W + DM - cue.x) * up / (cue.x - xb);                             // 오른쪽 포인트 줄과 만나는 y
+  if (y <= 0) return { xb, hit, A: 50, B: railNum(xb), org: [xa, -DM], rail: 'long' };  // 코너
+  return { xb, hit, A: cueNumShort(y), B: railNum(xb), org: [W + DM, y], rail: 'short' };
 }
 // A − B 는 xb 가 커질수록 줄어듦 → 이분법으로 A − B = C 인 선
 function solve(cue, C) {
@@ -202,7 +206,7 @@ function solve(cue, C) {
   for (let i = 0; i < 70; i++) { const m = (lo + hi) / 2, v = lineOf(cue, m); if (v.A - v.B > C) lo = m; else hi = m; best = v; }
   return best;
 }
-function pathPts(sol, xc) { const y2 = H * xc / (sol.xb + xc); return [[S.cue.x, S.cue.y], [sol.xb, H], [0, y2], [xc, 0]]; }
+function pathPts(sol, xc) { const y2 = H * xc / (sol.hit + xc); return [[S.cue.x, S.cue.y], [sol.hit, H], [0, y2], [xc, 0]]; }
 
 // ───── 화면 좌표 ─────
 function layout() {
@@ -226,7 +230,7 @@ function update() {
   $('aimPt').textContent = q ? '?' : `위 장축 ${(sol.xb / DU).toFixed(2)} 포인트`;
   let msg = sol.rail === 'short' ? '수구 출발: 단축' : '수구 출발: 아래 장축', warn = false;
   if (sol.xb < 0 || sol.xb > W) { msg = '겨냥점이 레일 밖 — 이 배치는 다른 길(앞돌리기·뒤돌리기)이 맞습니다'; warn = true; }
-  else if (sol.A > 90.5 || sol.A < 10) { msg = '수구 수가 눈금 범위 밖'; warn = true; }
+  else if (sol.A > 80.5 || sol.A < 10) { msg = sol.A > 80.5 ? '수구 수 80 초과 — 자료마다 숫자가 달라 참고만 하세요' : '수구 수가 눈금 범위 밖'; warn = true; }
   if (S.obj.y > H * 0.35) { msg += ' · 목적구가 아래 장축에서 멀어 3쿠션 수가 부정확'; warn = true; }
   if (S.corr) msg += ` · 보정 ${S.corr > 0 ? '+' : ''}${S.corr}`;
   $('verdict').textContent = q ? '위 장축을 눌러 겨냥 눈금을 고르세요' : msg; $('verdict').className = 'verdict' + (warn && !q ? ' warn' : '');
@@ -238,9 +242,9 @@ function update() {
 function renderLearn() { const s = S.sol, A = fmt(s.A), B = fmt(s.B), C = fmt(S.C + S.corr), pt = (s.xb / DU).toFixed(1), side = S.flip ? '오른쪽' : '왼쪽', far = S.flip ? '오른쪽' : '왼쪽';
   const T = [
     ['① 어디로 보낼지 정합니다', `노란 공 바로 아래 레일에서 <b class="c-third">초록 숫자</b>를 읽습니다. 지금은 <b class="c-third">${C}</b> 입니다. 수구가 레일을 세 번 맞고 마지막에 닿을 자리이고, 이것을 3쿠션 수라고 부릅니다.`, '노란 공을 끌어 옮기면 숫자가 따라 바뀝니다. 공이 아래 레일 가까이 있을 때 잘 맞습니다.'],
-    ['② 수구가 어디서 출발하는지 읽습니다', `수구(흰 공)에서 치는 방향의 <u>반대쪽</u>으로 선을 그으면 레일에 닿습니다. 빨간 점선이 그 선이고, 닿은 자리의 <b class="c-cue">빨간 숫자</b>가 수구 수입니다. 지금은 <b class="c-cue">${A}</b> 입니다.`, '겨냥하는 방향을 바꾸면 이 숫자도 같이 바뀝니다. 앱이 계산이 맞아떨어지는 선을 찾아서 보여 줍니다.'],
+    ['② 수구가 어디서 출발하는지 읽습니다', `수구(흰 공)에서 치는 방향의 <u>반대쪽</u>으로 선을 그으면 레일에 닿습니다. 빨간 점선이 그 선이고, 레일의 포인트 줄과 만나는 자리의 <b class="c-cue">빨간 숫자</b>가 수구 수입니다. 지금은 <b class="c-cue">${A}</b> 입니다.`, '겨냥하는 방향을 바꾸면 이 숫자도 같이 바뀝니다. 앱이 계산이 맞아떨어지는 선을 찾아서 보여 줍니다.'],
     ['③ 뺍니다', `수구 수에서 3쿠션 수를 뺍니다.<br><b class="c-cue">${A}</b> − <b class="c-third">${C}</b> = <b class="c-first">${B}</b><br>이 답이 겨냥할 숫자, 1쿠션 수입니다.`, '외울 것은 이 한 줄입니다. 수구 수 − 3쿠션 수 = 1쿠션 수.'],
-    ['④ 위 레일의 그 숫자를 겨냥합니다', `위쪽 레일의 <b class="c-first">파란 숫자 ${B}</b> 자리, 곧 ${pt} 포인트를 보고 칩니다. 흰 선이 예상 길입니다. ① 위 레일 → ② ${far} 짧은 레일 → ③ 아래 레일 → 노란 공.`, '레일의 점 하나가 10 입니다. 점과 점 사이는 눈대중으로 나눕니다.'],
+    ['④ 위 레일의 그 숫자를 겨냥합니다', `위쪽 레일의 <b class="c-first">파란 숫자 ${B}</b> 자리, 곧 ${pt} 포인트를 보고 칩니다. 쿠션 날이 아니라 레일에 박힌 포인트를 향해 겨냥합니다(파란 점선). 흰 선이 예상 길입니다. ① 위 레일 → ② ${far} 짧은 레일 → ③ 아래 레일 → 노란 공.`, '레일의 점 하나가 10 입니다. 점과 점 사이는 눈대중으로 나눕니다.'],
     ['⑤ 이렇게 칩니다', `공의 가운데에서 <b>${side}으로 2~3팁</b>, 높이는 가운데보다 살짝 위를 칩니다. 세게 치지 말고, 세 번째 레일을 맞은 뒤 레일 하나쯤 더 굴러갈 힘이면 됩니다.`, '숫자는 출발점입니다. 실제로 쳐 보고 늘 짧게 떨어지는 대라면 아래 보정을 + 로 올려 맞추세요.'] ];
   const a = Math.round(s.A), b = Math.round(s.B), c = a - b;
   $('lRel').innerHTML = `<li>지금 배치: <b>${A} − ${B} = ${C}</b></li>`
@@ -267,7 +271,7 @@ function draw() {
     for (let i = 1; i < 8; i++) { g.moveTo(sx(i*DU), sy(0)); g.lineTo(sx(i*DU), sy(H)); }
     for (let j = 1; j < 4; j++) { g.moveTo(sx(0), sy(j*DV)); g.lineTo(sx(W), sy(j*DV)); } g.stroke(); }
   // 포인트와 숫자
-  const fs = Math.max(9.5, Math.min(15, k * 0.036)), so = 0.075, out = S.flip ? -1 : 1;
+  const fs = Math.max(9.5, Math.min(15, k * 0.036)), so = DM, out = S.flip ? -1 : 1;
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 ${fs}px "Roboto Mono",ui-monospace,monospace`;
   for (let i = 0; i <= 8; i++) { const x = i * DU, X = sx(x);
     if (i > 0 && i < 8) { sight(X, k*(M-so)); sight(X, k*(M+H+so)); }
@@ -276,16 +280,18 @@ function draw() {
     g.fillStyle = '#7fe0a8'; g.fillText(String(Math.round(railNum(x))), X, k*(M+H+so) + fs*2.3); }
   for (let j = 0; j <= 4; j++) { const Y = sy(j*DV);
     if (j > 0 && j < 4) { sight(sx(W + so), Y); sight(sx(-so), Y); }
-    if (j > 0) { g.fillStyle = '#ff9d90'; g.fillText(String(50 + 10*j), sx(W + so) + out * Math.min(fs * 1.35, k * 0.078), Y); } }   // 단축 5점: 50(코너)·60·70·80·90
+    if (j > 0 && j < 4) { g.fillStyle = '#ff9d90'; g.fillText(String(50 + 10*j), sx(W + so) + out * Math.min(fs * 1.35, k * 0.078), Y); } }   // 단축: 60·70·80 (코너 50 은 아래 줄에 있음. 80 위는 자료마다 달라 적지 않음)
   // 길
   const sol = S.sol, ok = sol && sol.xb > 0 && sol.xb < W, L = S.mode === 'learn' ? S.step : -1;
   const lineOn = L >= 0 ? L >= 1 : S.line, pathOn = L >= 0 ? L >= 3 : S.path;
   if (L >= 0 && L < 3) { caret(S.xc, 0, '#6fdc9c', 'B'); tag(S.xc, 0, fmt(S.C + S.corr), '#8fe6b4', 'B2'); }
   if (sol && lineOn && !quizHide) { const sd = sol.rail === 'short' ? 'R' : 'B';
-    line([[S.cue.x, S.cue.y], sol.org], 'rgba(255,130,114,.9)', 1.3, [5, 5]); caret(sol.org[0], sol.org[1], '#ff8272', sd); tag(sol.org[0], sol.org[1], fmt(sol.A), '#ff9d90', sd); }
+    const oc = sd === 'R' ? [W, sol.org[1]] : [Math.min(sol.org[0], W), 0];
+    line([[S.cue.x, S.cue.y], sol.org], 'rgba(255,130,114,.9)', 1.3, [5, 5]); caret(oc[0], oc[1], '#ff8272', sd); tag(oc[0], oc[1], fmt(sol.A), '#ff9d90', sd); }
   if (ok && pathOn && !quizHide) { const p = pathPts(sol, S.xc);
     line(p, 'rgba(255,255,255,.92)', 1.8); node(p[1], '1'); node(p[2], '2'); node(p[3], '3');
-    caret(p[1][0], H, '#7fb0ff', 'T'); tag(p[1][0], H, fmt(sol.B), '#a9c8ff', 'T'); caret(p[3][0], 0, '#6fdc9c', 'B'); tag(p[3][0], 0, fmt(S.C + S.corr), '#8fe6b4', 'B2'); }
+    line([[sol.hit, H], [sol.xb, H + DM]], 'rgba(127,176,255,.85)', 1.2, [3, 4]);   // 쿠션에 닿는 자리 → 겨냥한 포인트
+    caret(sol.xb, H, '#7fb0ff', 'T'); tag(sol.xb, H, fmt(sol.B), '#a9c8ff', 'T'); caret(p[3][0], 0, '#6fdc9c', 'B'); tag(p[3][0], 0, fmt(S.C + S.corr), '#8fe6b4', 'B2'); }
   ball(S.obj.x, S.obj.y, ['#fff3a8', '#f2c21b', '#8a6700']); ball(S.cue.x, S.cue.y, ['#ffffff', '#e4e0d6', '#8f8a7c']);
   if (L === 0) ring(S.obj, '#6fdc9c'); if (L === 1) ring(S.cue, '#ff8272');
   if (S.mode === 'quiz' && S.quiz.ans != null) { caret(S.quiz.ans, H, '#d6a84e', 'T'); if (quizHide) tag(S.quiz.ans, H, String(Math.round(railNum(S.quiz.ans))), '#e9c377', 'T'); }
@@ -330,7 +336,7 @@ $('resetBtn').onclick = () => { S.cue = { ...START.cue }; S.obj = { ...START.obj
 $('randBtn').onclick = () => { randomLayout(); update(); };
 function randomLayout() { for (let i = 0; i < 300; i++) {
   const cue = { x: 1.2 + Math.random() * 1.55, y: 0.12 + Math.random() * 1.0 }, obj = { x: 0.3 + Math.random() * 1.4, y: R + 0.01 + Math.random() * 0.25 };
-  const s = solve(cue, railNum(obj.x)); if (s.xb > DU * 0.5 && s.xb < W - DU * 0.5 && s.A <= 90 && s.A >= 15 && Math.hypot(cue.x-obj.x, cue.y-obj.y) > 0.4) { S.cue = cue; S.obj = obj; return; } } }
+  const s = solve(cue, railNum(obj.x)); if (s.xb > DU * 0.5 && s.xb < W - DU * 0.5 && s.A <= 80 && s.A >= 15 && Math.hypot(cue.x-obj.x, cue.y-obj.y) > 0.4) { S.cue = cue; S.obj = obj; return; } } }
 const HINT = { calc: '흰 공(수구)과 노란 공(3쿠션 뒤 맞힐 공)을 끌어서 놓으면 겨냥 눈금이 바로 나옵니다.', quiz: '위 장축을 눌러 1쿠션 겨냥 눈금을 고른 뒤 채점을 누르세요.', learn: '오른쪽 설명을 한 단계씩 넘겨 보세요. 공은 언제든 끌어 옮길 수 있습니다.' };
 $('lPrev').onclick = () => { S.step = Math.max(0, S.step - 1); update(); };
 $('lNext').onclick = () => { S.step = S.step === 4 ? 0 : S.step + 1; update(); };

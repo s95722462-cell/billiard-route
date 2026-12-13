@@ -18,3 +18,13 @@ sysm = rd('src', 'system.html'); assert sysm.count('</body>') == 1
 wr('system.html', sysm.replace('</body>', NAV % ('', CUR, '') + '</body>'))
 shot = rd('src', 'shot.html'); assert shot.count('</body>') == 1
 wr('shot.html', shot.replace('</body>', NAV % ('', '', CUR) + '</body>'))
+
+# 3D 라이브러리 (three.js 0.160.0, MIT — src/three.LICENSE.txt)
+import shutil
+shutil.copyfile(os.path.join(H, 'src', 'three.min.js'), os.path.join(H, 'three.min.js'))
+# 앱(안드로이드)용: 아래 칸 없이 그대로. 앱 폴더가 있으면 같이 내보낸다 → 원본은 여기 src 하나
+APP = r'D:\billiard_route_app\assets'
+if os.path.isdir(APP):
+    for name, text in (('index.html', HEAD + rd('src', 'page.html').replace('/*ENGINE*/', rd('src', 'engine.js')) + '\n</body>\n</html>\n'), ('calc.html', sysm), ('shot.html', shot)):
+        open(os.path.join(APP, name), 'w', encoding='utf-8', newline='').write(text); print('app', name, len(text))
+    shutil.copyfile(os.path.join(H, 'src', 'three.min.js'), os.path.join(APP, 'three.min.js'))

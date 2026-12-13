@@ -31,6 +31,13 @@ h1{margin:0;font:700 20px/1.2 var(--f)}
 .btn[aria-pressed="false"]{color:var(--dim)}
 .btn:disabled{opacity:.4}
 input[type=range]{width:100%;accent-color:var(--gold);min-height:32px}
+.vbar{display:flex;flex-wrap:wrap;gap:8px;width:100%;max-width:1000px;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{font:600 13px var(--f);background:transparent;color:var(--muted);border:0;border-right:1px solid var(--line);padding:8px 14px;min-height:38px;cursor:pointer}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+#tbl3{display:block;touch-action:none;max-width:100%;border-radius:10px;cursor:grab}
+[hidden]{display:none!important}
 .hint{margin:0;color:var(--dim);font-size:12.5px;text-align:center}
 .side{display:grid;gap:10px;min-width:0}
 .box{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px;display:grid;gap:10px}
@@ -63,6 +70,11 @@ button:focus-visible,canvas:focus-visible,input:focus-visible{outline:2px solid 
   </header>
   <div class="main">
     <section class="stage">
+      <div class="vbar">
+        <div class="seg" role="group" aria-label="보기"><button data-view="2d" aria-pressed="true">평면</button><button data-view="3d" aria-pressed="false">3D</button></div>
+        <div class="seg" id="camSeg" role="group" aria-label="시점" hidden><button data-cam="cue" aria-pressed="true">엎드린 자세</button><button data-cam="stand" aria-pressed="false">선 자세</button><button data-cam="top" aria-pressed="false">위에서</button></div>
+      </div>
+      <canvas id="tbl3" hidden aria-label="3D 당구대. 끌어서 겨냥하거나 둘러봅니다."></canvas>
       <canvas id="tbl" tabindex="0" aria-label="당구대. 공을 끌어 옮기고, 빈 곳을 끌어 겨냥합니다."></canvas>
       <div class="bar">
         <button class="btn go" id="shootBtn">치기</button>
@@ -121,7 +133,9 @@ button:focus-visible,canvas:focus-visible,input:focus-visible{outline:2px solid 
 <script>
 // ───── 대대 · 물리 (길 찾기와 같은 모델) ─────
 const W = 2.844, H = 1.422, R = 0.03075, M = 0.13;
-const PHY = { g: 9.81, muS: 0.2, muR: 0.016, eBall: 0.94, eCush: 0.72, muC: 0.2, eDecay: 0.3, tipMax: 0.55, squirt: 0.012 };
+// 값의 근거 (2026-12-13): 구름 저항 · 옆 회전 감소는 캐롬 측정값(Han 2005, 약 0.004 · 0.12~0.15) 쪽으로, 당점 한계는 큐 미스 한계 0.5R(Alciatore TP A-30),
+// 밀림은 TP A-31 식에 공/큐 끝 질량비 30 을 넣음(캐롬 큐 측정값은 없어 포켓볼 값을 빌림). 쿠션 반발 · 공끼리 반발은 그대로.
+const PHY = { g: 9.81, muS: 0.2, muR: 0.005, eBall: 0.94, eCush: 0.72, muC: 0.2, eDecay: 0.14, tipMax: 0.5, endMass: 30 };
 const speedOf = p => 0.6 * p - 0.1, DT = 0.001, REC = 8, FDT = DT * REC;
 const $ = id => document.getElementById(id);
 const cv = $('tbl'), g = cv.getContext('2d');
@@ -133,7 +147,7 @@ const RAIL = { T: '위 장축', B: '아래 장축', L: '왼쪽 단축', R: '오�
 // 한 번 치기: 위치와 수구의 속도 · 회전을 장면마다 기록
 function simulate(pos, shot) {
   const P = PHY, G = P.g, b = pos.map(p => ({ x: p.x, y: p.y, vx: 0, vy: 0, sx: 0, sy: 0, E: 0 }));
-  const V = speedOf(shot.power), tx = shot.tipX / 3 * P.tipMax, ty = shot.tipY / 3 * P.tipMax, ang = shot.angle + P.squirt * shot.tipX / 3, dx = Math.cos(ang), dy = Math.sin(ang);
+  const V = speedOf(shot.power), tx = shot.tipX / 3 * P.tipMax, ty = shot.tipY / 3 * P.tipMax, ang = shot.angle + Math.atan(2.5 * tx * Math.sqrt(1 - tx * tx) / (1 + P.endMass + 2.5 * (1 - tx * tx))), dx = Math.cos(ang), dy = Math.sin(ang);
   b[0].vx = V * dx; b[0].vy = V * dy; b[0].sx = 2.5 * V * ty * dx; b[0].sy = 2.5 * V * ty * dy; b[0].E = 2.5 * V * tx;
   const frames = [], ev = []; let t = 0, step = 0, first = -1, second = -1, cush = 0, cushAtSecond = -1;
   const snap = () => { const f = new Float32Array(11), c = b[0]; for (let i = 0; i < 3; i++) { f[i*2] = b[i].x; f[i*2+1] = b[i].y; } f[6] = c.vx; f[7] = c.vy; f[8] = c.sx; f[9] = c.sy; f[10] = c.E; frames.push(f); };
@@ -182,12 +196,12 @@ const thickName = t => { const n = Math.round(t * 8); return n >= 8 ? '정면 (8
 // ───── 화면 ─────
 function layout() { const cw = cv.parentElement.clientWidth, maxH = Math.max(220, innerHeight * 0.70);
   S.k = Math.min(cw / (W + 2*M), maxH / (H + 2*M)); S.dpr = devicePixelRatio || 1; const w = (W + 2*M) * S.k, h = (H + 2*M) * S.k;
-  cv.style.width = w + 'px'; cv.style.height = h + 'px'; cv.width = Math.round(w * S.dpr); cv.height = Math.round(h * S.dpr); render(); }
+  cv.style.width = w + 'px'; cv.style.height = h + 'px'; cv.width = Math.round(w * S.dpr); cv.height = Math.round(h * S.dpr); size3(w, h); render(); }
 const sx = x => S.k * (M + x), sy = y => S.k * (M + H - y), tx = px => px / S.k - M, ty = py => H - (py / S.k - M);
 const frameIdx = () => S.sim ? Math.min(S.sim.frames.length - 1, Math.max(0, Math.round(S.t / FDT))) : 0;
 const ID = new Float32Array([1,0,0, 0,1,0, 0,0,1]), DOTS = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
 
-function render() { drawTable(); drawHud(); drawPad(); texts(); }
+function render() { if (V3.on && V3.ready) draw3(); else drawTable(); drawHud(); drawPad(); texts(); }
 function drawTable() { const k = S.k; g.setTransform(S.dpr, 0, 0, S.dpr, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
   const wPx = (W + 2*M) * k, hPx = (H + 2*M) * k, wood = g.createLinearGradient(0, 0, 0, hPx); wood.addColorStop(0, '#2a1c11'); wood.addColorStop(1, '#170e07');
   g.fillStyle = wood; rr(0, 0, wPx, hPx, 10); g.fill(); const c = 0.04; g.fillStyle = '#1b4a70'; g.fillRect(k*(M-c), k*(M-c), k*(W+2*c), k*(H+2*c));
@@ -263,7 +277,7 @@ function sndPlay(kind, vol) { if (!SND.on || !SND.ac) return; vol = Math.max(0.1
 // ───── 치기 · 재생 ─────
 function enable(on) { ['pauseBtn', 'prevBtn', 'nextBtn', 'seek'].forEach(id => $(id).disabled = !on); }
 function toAim() { if (!S.sim) return; S.sim = null; S.playing = false; S.t = 0; enable(false); $('seek').value = 0; $('pauseBtn').textContent = '멈춤'; $('verdict').textContent = '아직 치지 않았습니다'; $('verdict').className = 'verdict'; $('evList').innerHTML = '';
-  $('hint').textContent = '공을 끌어 옮기고, 당구대 빈 곳을 끌어 겨냥하세요. 점선이 겨냥선, 빈 동그라미가 수구가 닿는 자리입니다.'; }
+  $('hint').textContent = aimHint(); }
 function shoot() { sndInit(); const sim = S.sim = simulate(S.pos, { angle: S.angle, tipX: S.tipX, tipY: S.tipY, power: S.power }); S.t = 0; S.evDone = 0; enable(true);
   const nC = sim.ev.filter(e => e.k === 'c').length, v = $('verdict');
   if (sim.ok) { v.textContent = `득점 — 쿠션 ${sim.cushAtSecond}번 뒤 두 번째 공`; v.className = 'verdict c-run'; }
@@ -273,7 +287,7 @@ function shoot() { sndInit(); const sim = S.sim = simulate(S.pos, { angle: S.ang
   $('evList').innerHTML = sim.ev.slice(0, 14).map(e => e.k === 'b'
     ? `<li data-t="${e.t}"><i>●</i><span>${BALL[e.ball]} 맞힘<small>두께 ${thickName(e.thick ?? 0)}</small></span></li>`
     : `<li data-t="${e.t}"><i>${e.n}</i><span>${RAIL[e.side]} · ${e.run > 0 ? '<b class="c-run">순회전</b>' : e.run < 0 ? '<b class="c-rev">역회전</b>' : '회전 거의 없음'}<small>들어간 각 ${(e.inA * 57.3).toFixed(0)}° → 나간 각 ${(e.outA * 57.3).toFixed(0)}° ${e.outA > e.inA + 0.03 ? '(넓어짐)' : e.outA < e.inA - 0.03 ? '(좁아짐)' : ''}</small></span></li>`).join('');
-  $('hint').textContent = '동그라미 번호 = 쿠션 순서. 초록 = 순회전(각이 넓어짐), 빨강 = 역회전(각이 좁아짐). ◀ ▶ 로 장면마다 넘겨 보세요.';
+  $('hint').textContent = V3.on ? '친 자리에서 보는 모습입니다. 시점을 바꿔 가며 보세요. 쿠션 자리의 초록 = 순회전, 빨강 = 역회전.' : '동그라미 번호 = 쿠션 순서. 초록 = 순회전(각이 넓어짐), 빨강 = 역회전(각이 좁아짐). ◀ ▶ 로 장면마다 넘겨 보세요.';
   sndPlay('q', 0.8); play(); }
 function play() { if (!S.sim) return; if (S.t >= S.sim.dur - 1e-6) { S.t = 0; S.evDone = 0; } S.playing = true; S.last = performance.now(); $('pauseBtn').textContent = '멈춤'; requestAnimationFrame(tick); }
 function tick(now) { if (!S.playing || !S.sim) return; const d = Math.min(0.05, (now - S.last) / 1000) * (S.slow ? 0.25 : 1); S.last = now; S.t = Math.min(S.sim.dur, S.t + d);
@@ -304,6 +318,71 @@ cv.addEventListener('pointermove', e => { if (drag !== null) move(pt(e)); });
 function move(p) { if (drag === 'aim') { const c = S.pos[0]; if (Math.hypot(p.x - c.x, p.y - c.y) > 0.05) S.angle = Math.atan2(p.y - c.y, p.x - c.x); }
   else { const o = { x: Math.min(W - R, Math.max(R, p.x)), y: Math.min(H - R, Math.max(R, p.y)) }; if (S.pos.every((b, i) => i === drag || Math.hypot(b.x - o.x, b.y - o.y) > 2 * R + 0.002)) S.pos[drag] = o; }
   render(); }
+
+// ───── 3D 보기 (three.js 0.160, MIT) — 물리는 그대로, 그리는 것만 입체로 ─────
+const V3 = { on: false, ready: false, cam: 'cue', az: 0.45, el: 0.36, rad: 3.1, eye: 0.26, back: 0.62 };
+const HINT2D = '공을 끌어 옮기고, 당구대 빈 곳을 끌어 겨냥하세요. 점선이 겨냥선, 빈 동그라미가 수구가 닿는 자리입니다.';
+const HINT3D = { cue: '엎드려 수구 너머로 보는 모습입니다. 좌우로 끌면 겨냥이 돌고, 위아래로 끌면 눈높이가 바뀝니다. 공을 옮기려면 「평면」으로.', stand: '서서 보는 모습입니다. 끌면 당구대 둘레를 돌고, 두 손가락으로 벌리면 가까워집니다.', top: '위에서 내려다본 모습입니다.' };
+function aimHint() { return V3.on ? HINT3D[V3.cam] : HINT2D; }
+const c3 = $('tbl3');
+function load3() { return new Promise((ok, no) => { if (window.THREE) return ok(); const el = document.createElement('script'); el.src = 'three.min.js'; el.onload = ok; el.onerror = no; document.head.appendChild(el); }); }
+function init3() { const T = THREE, CU = 0.05, FR = 0.085, CH = 0.037, DMd = 0.08;
+  const rdr = V3.rdr = new T.WebGLRenderer({ canvas: c3, antialias: true }); rdr.shadowMap.enabled = true; rdr.shadowMap.type = T.PCFSoftShadowMap; rdr.setClearColor(0x0a0d0c);
+  const sc = V3.scene = new T.Scene(); V3.camera = new T.PerspectiveCamera(50, 2, 0.02, 40); V3.m4 = new T.Matrix4();
+  sc.add(new T.HemisphereLight(0xdfe8f0, 0x241c14, 1.5));
+  const lamp = new T.DirectionalLight(0xfff2dc, 2.4); lamp.position.set(0.5, 3.2, 0.7); lamp.castShadow = true; lamp.shadow.mapSize.set(2048, 2048); lamp.shadow.bias = -0.0004;
+  const lc = lamp.shadow.camera; lc.left = -1.9; lc.right = 1.9; lc.top = 1.2; lc.bottom = -1.2; lc.near = 0.5; lc.far = 6; sc.add(lamp);
+  const mat = (color, rough) => new T.MeshStandardMaterial({ color, roughness: rough, metalness: 0 });
+  const box = (w, h, d, x, y, z, m, cast) => { const o = new T.Mesh(new T.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.receiveShadow = true; o.castShadow = !!cast; sc.add(o); return o; };
+  box(W + 2*CU, 0.04, H + 2*CU, 0, -0.02, 0, mat(0x2f74aa, 0.96));                                                   // 천
+  const cm = mat(0x245f8c, 0.92);                                                                                   // 쿠션 (날 높이 37 mm)
+  box(W + 2*CU, CH, CU, 0, CH/2, -(H/2 + CU/2), cm); box(W + 2*CU, CH, CU, 0, CH/2, H/2 + CU/2, cm); box(CU, CH, H, -(W/2 + CU/2), CH/2, 0, cm); box(CU, CH, H, W/2 + CU/2, CH/2, 0, cm);
+  const wm = mat(0x3b2515, 0.5), ow = W + 2*CU + 2*FR, oh = H + 2*CU + 2*FR;                                         // 나무 레일
+  box(ow, 0.06, FR, 0, 0.015, -(H/2 + CU + FR/2), wm, 1); box(ow, 0.06, FR, 0, 0.015, H/2 + CU + FR/2, wm, 1); box(FR, 0.06, H + 2*CU, -(W/2 + CU + FR/2), 0.015, 0, wm, 1); box(FR, 0.06, H + 2*CU, W/2 + CU + FR/2, 0.015, 0, wm, 1);
+  const dk = mat(0x1a110a, 0.7); box(ow * 0.97, 0.26, oh * 0.97, 0, -0.17, 0, dk);                                    // 몸통 · 다리 · 바닥
+  for (const sxn of [-1, 1]) for (const szn of [-1, 1]) box(0.2, 0.5, 0.2, sxn * (ow/2 - 0.25), -0.55, szn * (oh/2 - 0.22), dk);
+  box(14, 0.02, 14, 0, -0.81, 0, mat(0x14181a, 1));
+  const dg = new T.CircleGeometry(0.0105, 18), dmt = new T.MeshBasicMaterial({ color: 0xf1ecdc });                    // 포인트
+  const dia = (x, z) => { const o = new T.Mesh(dg, dmt); o.rotation.x = -Math.PI / 2; o.position.set(x, 0.0456, z); sc.add(o); };
+  for (let i = 1; i < 8; i++) { dia(i * W/8 - W/2, -(H/2 + DMd)); dia(i * W/8 - W/2, H/2 + DMd); } for (let j = 1; j < 4; j++) { dia(-(W/2 + DMd), H/2 - j * H/4); dia(W/2 + DMd, H/2 - j * H/4); }
+  const sg = new T.SphereGeometry(R, 40, 28); V3.balls = [0xf5f2ea, 0xd8352a, 0xf2c21b].map(col => { const o = new T.Mesh(sg, new T.MeshStandardMaterial({ color: col, roughness: 0.22, metalness: 0 })); o.castShadow = true; sc.add(o); return o; });
+  const rg = new T.CircleGeometry(R * 0.21, 20), rm = new T.MeshBasicMaterial({ color: 0xd3261c, side: T.DoubleSide });   // 수구의 빨간 점 여섯 개
+  for (const d of DOTS) { const o = new T.Mesh(rg, rm); o.position.set(d[0] * R * 1.004, d[1] * R * 1.004, d[2] * R * 1.004); o.lookAt(d[0] * 2, d[1] * 2, d[2] * 2); V3.balls[0].add(o); }
+  V3.ghost = new T.Mesh(new T.SphereGeometry(R, 24, 16), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3, depthWrite: false })); sc.add(V3.ghost);
+  const line = (n, color, opacity) => { const gm = new T.BufferGeometry(); gm.setAttribute('position', new T.BufferAttribute(new Float32Array(n * 3), 3)); const o = new T.Line(gm, new T.LineBasicMaterial({ color, transparent: true, opacity })); o.frustumCulled = false; sc.add(o); return o; };
+  V3.aim = line(2, 0xffffff, 0.9); V3.trail = line(3400, 0xffffff, 0.85);
+  const mg = new T.CircleGeometry(0.03, 24); V3.marks = []; for (let i = 0; i < 12; i++) { const o = new T.Mesh(mg, new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false })); o.rotation.x = -Math.PI / 2; o.visible = false; sc.add(o); V3.marks.push(o); }
+  V3.ready = true; }
+function size3(w, h) { if (!V3.ready) return; c3.style.width = w + 'px'; c3.style.height = h + 'px'; V3.rdr.setPixelRatio(Math.min(2, devicePixelRatio || 1)); V3.rdr.setSize(w, h, false); V3.camera.aspect = w / h; V3.camera.updateProjectionMatrix(); }
+const X3 = x => x - W/2, Z3 = y => H/2 - y;                                                                          // 계산 좌표 → 3D (y 가 위)
+function draw3() { const sim = S.sim, fi = frameIdx(), f = sim ? sim.frames[fi] : null, cam = V3.camera;
+  for (let i = 0; i < 3; i++) V3.balls[i].position.set(X3(f ? f[i*2] : S.pos[i].x), R, Z3(f ? f[i*2+1] : S.pos[i].y));
+  const m = sim ? sim.ori[fi] : ID; V3.m4.set(m[0], m[2], -m[1], 0, m[6], m[8], -m[7], 0, -m[3], -m[5], m[4], 0, 0, 0, 0, 1); V3.balls[0].quaternion.setFromRotationMatrix(V3.m4);
+  V3.ghost.visible = V3.aim.visible = !sim; V3.trail.visible = !!sim; V3.marks.forEach(o => o.visible = false);
+  if (!sim) { const a = aimInfo(), c0 = S.pos[0], p = V3.aim.geometry.attributes.position; p.setXYZ(0, X3(c0.x), R, Z3(c0.y)); p.setXYZ(1, X3(a.x), R, Z3(a.y)); p.needsUpdate = true; V3.ghost.position.set(X3(a.x), R, Z3(a.y)); }
+  else { const p = V3.trail.geometry.attributes.position, F = sim.frames, st = Math.max(1, Math.ceil(fi / 3300)); let n = 0; for (let i = 0; i <= fi; i += st) p.setXYZ(n++, X3(F[i][0]), 0.004, Z3(F[i][1])); p.setXYZ(n++, X3(f[0]), 0.004, Z3(f[1])); p.needsUpdate = true; V3.trail.geometry.setDrawRange(0, n);
+    let k = 0; for (const e of sim.ev) { if (e.k !== 'c' || e.t > S.t || k >= V3.marks.length) continue; const o = V3.marks[k++]; o.visible = true; o.position.set(X3(e.x), 0.003, Z3(e.y)); o.material.color.setHex(e.run > 0 ? 0x6fdc9c : e.run < 0 ? 0xff8272 : 0xcfd6d0); } }
+  if (V3.cam === 'top') { cam.up.set(0, 0, -1); cam.position.set(0, 3.25, 0); cam.lookAt(0, 0, 0); }
+  else if (V3.cam === 'stand') { cam.up.set(0, 1, 0); cam.position.set(V3.rad * Math.sin(V3.az) * Math.cos(V3.el), V3.rad * Math.sin(V3.el), V3.rad * Math.cos(V3.az) * Math.cos(V3.el)); cam.lookAt(0, 0, 0); }
+  else { const c0 = sim ? { x: sim.frames[0][0], y: sim.frames[0][1] } : S.pos[0], dx = Math.cos(S.angle), dz = -Math.sin(S.angle), cx = X3(c0.x), cz = Z3(c0.y);
+    cam.up.set(0, 1, 0); cam.position.set(cx - dx * V3.back, V3.eye, cz - dz * V3.back); cam.lookAt(cx + dx * 1.1, 0.0, cz + dz * 1.1); }
+  V3.rdr.render(V3.scene, cam); }
+document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { const want = b.dataset.view === '3d';
+  const apply = on => { V3.on = on; document.querySelectorAll('[data-view]').forEach(x => x.setAttribute('aria-pressed', (x.dataset.view === '3d') === on)); c3.hidden = !on; cv.hidden = on; $('camSeg').hidden = !on; if (!S.sim) $('hint').textContent = aimHint(); layout(); };
+  if (!want) return apply(false); if (V3.ready) return apply(true);
+  $('hint').textContent = '3D 를 준비하는 중…'; load3().then(() => { init3(); apply(true); }).catch(err => { console.error(err); apply(false); $('hint').textContent = '3D 를 불러오지 못했습니다. 평면으로 봅니다.'; }); });
+document.querySelectorAll('[data-cam]').forEach(b => b.onclick = () => { V3.cam = b.dataset.cam; document.querySelectorAll('[data-cam]').forEach(x => x.setAttribute('aria-pressed', x === b)); if (!S.sim) $('hint').textContent = aimHint(); render(); });
+const ptrs = new Map(); let pinch0 = 0; const pdist = () => { const a = [...ptrs.values()]; return Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); };
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function zoom3(k) { if (V3.cam === 'cue') V3.back = clamp(V3.back * k, 0.3, 2.2); else V3.rad = clamp(V3.rad * k, 1.4, 6); }
+c3.addEventListener('pointerdown', e => { c3.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (ptrs.size === 2) pinch0 = pdist(); });
+c3.addEventListener('pointermove', e => { const p = ptrs.get(e.pointerId); if (!p) return; const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+  if (ptrs.size >= 2) { const d = pdist(); if (pinch0 > 0 && d > 0) zoom3(pinch0 / d); pinch0 = d; }
+  else if (V3.cam === 'cue') { if (S.sim && Math.abs(dx) > 0) toAim(); S.angle -= dx * 0.0022; V3.eye = clamp(V3.eye + dy * 0.002, 0.09, 1.0); }
+  else if (V3.cam === 'stand') { V3.az -= dx * 0.006; V3.el = clamp(V3.el + dy * 0.004, 0.1, 1.45); }
+  render(); });
+['pointerup', 'pointercancel'].forEach(t => c3.addEventListener(t, e => { ptrs.delete(e.pointerId); pinch0 = 0; }));
+c3.addEventListener('wheel', e => { e.preventDefault(); zoom3(e.deltaY > 0 ? 1.08 : 0.93); render(); }, { passive: false });
 addEventListener('resize', layout);
 layout();
 </script>
