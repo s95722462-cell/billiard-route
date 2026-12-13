@@ -125,6 +125,7 @@ function layout() {
   cv.style.width = w + 'px'; cv.style.height = h + 'px'; cv.width = Math.round(w * S.dpr); cv.height = Math.round(h * S.dpr); draw();
 }
 const sx = x => S.k * (M + x), sy = y => S.k * (M + H - y);
+function watermark(g, cx, cy, wPx) { const px = wPx * 0.062; g.save(); g.font = '800 ' + px + 'px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; if ('letterSpacing' in g) g.letterSpacing = (px * 0.32) + 'px'; g.fillStyle = 'rgba(255,255,255,0.055)'; g.fillText('GEN SYSTEM', cx, cy); g.restore(); }   // 천 위의 희미한 글자
 function draw() {
   const k = S.k; g.setTransform(S.dpr, 0, 0, S.dpr, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
   const w = (W + 2 * M) * k, h = (H + 2 * M) * k;
@@ -132,7 +133,7 @@ function draw() {
   g.fillStyle = wood; rr(0, 0, w, h, k * 0.06); g.fill();
   g.fillStyle = '#1d4f78'; g.fillRect(sx(-0.04), sy(H + 0.04), k * (W + 0.08), k * (H + 0.08));
   const fl = g.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w * 0.6); fl.addColorStop(0, '#3479ad'); fl.addColorStop(1, '#265f8c');
-  g.fillStyle = fl; g.fillRect(sx(0), sy(H), k * W, k * H);
+  g.fillStyle = fl; g.fillRect(sx(0), sy(H), k * W, k * H); watermark(g, sx(W / 2), sy(H / 2), k * W);
   g.fillStyle = '#f3ecd8';
   for (let i = 1; i < 8; i++) { dia(sx(i * DU), sy(H + 0.085)); dia(sx(i * DU), sy(-0.085)); }
   for (let i = 1; i < 4; i++) { dia(sx(-0.085), sy(i * H / 4)); dia(sx(W + 0.085), sy(i * H / 4)); }

@@ -2,7 +2,10 @@
 const TABLE = { W: 2.844, H: 1.422, R: 0.03075 };
 // 값의 근거 (2026-12-13): 구름 저항 · 옆 회전 감소는 캐롬 측정값(Han 2005, 약 0.004 · 0.12~0.15) 쪽으로, 당점 한계는 큐 미스 한계 0.5R(Alciatore TP A-30),
 // 밀림은 TP A-31 식에 공/큐 끝 질량비 30 을 넣음(캐롬 큐 측정값은 없어 포켓볼 값을 빌림). 쿠션 반발 · 공끼리 반발은 그대로.
-const PHY = { g: 9.81, muS: 0.2, muR: 0.005, eBall: 0.94, eCush: 0.72, muC: 0.2, eDecay: 0.14, tipMax: 0.5, endMass: 30 };
+// 쿠션: 날 높이 37 mm 라 공 중심보다 6.25 mm 위에서 닿는다 (sinθ = 6.25/30.75). 충격은 그 비스듬한 방향으로 들어가고,
+//   마찰은 옆 방향(t)과 위아래 방향(m) 두 갈래로 걸린다 — Han (2005) 의 쿠션 모델. eCush 는 이 모델의 접촉 방향 반발(캐롬 0.85).
+// 공끼리: 마찰 계수 = 0.00995 + 0.108·exp(−1.088·미끄럼 속도) — Alciatore TP A-14. 두께에 따라 밀려 나가는 각과 회전 옮김이 생긴다.
+const PHY = { g: 9.81, muS: 0.2, muR: 0.005, eBall: 0.94, eCush: 0.85, muC: 0.2, cSin: 0.2033, cCos: 0.9791, eDecay: 0.14, tipMax: 0.5, endMass: 30 };
 const speedOf = p => 0.6 * p - 0.1;
 
 // 한 번 치기. rec>0 이면 rec 걸음마다 위치 기록 (재생용). early=true 면 판정 끝나는 즉시 멈춤 (검색용)
@@ -18,12 +21,15 @@ function simulate(pos, shot, dt, rec, early) {
   if (rec) snap();
   const cushion = (o, i, nx, ny, side) => {
     const vn = o.vx * nx + o.vy * ny; if (vn <= 0) return;
-    const tX = -ny, tY = nx, vt = o.vx * tX + o.vy * tY, c = vt + o.E, Jm = P.muC * (1 + P.eCush) * vn;
-    let J = -c / 3.5; if (J > Jm) J = Jm; if (J < -Jm) J = -Jm;
+    const tX = -ny, tY = nx, vt = o.vx * tX + o.vy * tY, st = o.sx * tX + o.sy * tY, sn = o.sx * nx + o.sy * ny, cc = P.cCos, cs = P.cSin;
+    const wt = vt + o.E * cc + st * cs, wm = -(cs * vn + sn), Pn = (1 + P.eCush) * vn * cc, Fmax = P.muC * Pn;   // 닿는 점의 미끄럼(옆 · 위아래)과 수직 충격
+    // 옆 방향과 위아래 방향 마찰을 따로 한도에 건다. Han 의 식은 둘을 한 벡터로 묶는데, 그러면 옆 회전이 많을 때 앞 회전이 거의 안 죽어
+    //   역회전이 오히려 길게 나오는(경험과 반대) 결과가 나와서 이렇게 둠 — 실측으로 맞춘 것은 아님
+    const Ft = Math.max(-Fmax, Math.min(Fmax, -wt / 3.5)), Fm = Math.max(-Fmax, Math.min(Fmax, -wm / 3.5));
+    const vt2 = vt + Ft, vn2 = Math.min(vn - Pn * cc - Fm * cs, -0.05 * vn), E0 = o.E;
     if (i === 0 && second < 0) { ev.push({ k: 'c', side, x: o.x, y: o.y, t, run: o.E === 0 ? 0 : (o.E * vt < 0 ? 1 : -1) }); cush++; }
-    const vt2 = vt + J, vn2 = -P.eCush * vn; o.E += 2.5 * J;
-    const st = o.sx * tX + o.sy * tY, sn2 = vn2 * 0.45;
-    o.vx = vn2 * nx + vt2 * tX; o.vy = vn2 * ny + vt2 * tY; o.sx = sn2 * nx + st * tX; o.sy = sn2 * ny + st * tY;
+    o.E += 2.5 * Ft * cc; const st2 = st + 2.5 * Ft * cs, sn2 = sn - 2.5 * Fm;
+    o.vx = vn2 * nx + vt2 * tX; o.vy = vn2 * ny + vt2 * tY; o.sx = sn2 * nx + st2 * tX; o.sy = sn2 * ny + st2 * tY;
   };
   const maxT = early ? 9 : 25;
   while (t < maxT) {
@@ -58,7 +64,10 @@ function simulate(pos, shot, dt, rec, early) {
         if (first < 0) first = j; else if (j !== first) { second = j; if (cush < 3) fail = true; }
         ev.push(e);
       }
-      const imp = (1 + P.eBall) / 2 * rel; p.vx -= imp * nx; p.vy -= imp * ny; q.vx += imp * nx; q.vy += imp * ny; any = true;
+      const imp = (1 + P.eBall) / 2 * rel; { const tX = -ny, tY = nx, wt = (p.vx - q.vx) * tX + (p.vy - q.vy) * tY + p.E + q.E, wz = -((p.sx + q.sx) * nx + (p.sy + q.sy) * ny), wl = Math.hypot(wt, wz);
+        if (wl > 1e-9) { const jf = Math.min((0.009951 + 0.108 * Math.exp(-1.088 * wl)) * imp, wl / 7), ft = -jf * wt / wl, ds = 2.5 * jf * wz / wl;      // 공끼리 마찰
+          p.vx += ft * tX; p.vy += ft * tY; q.vx -= ft * tX; q.vy -= ft * tY; p.E += 2.5 * ft; q.E += 2.5 * ft; p.sx += ds * nx; p.sy += ds * ny; q.sx += ds * nx; q.sy += ds * ny; } }
+      p.vx -= imp * nx; p.vy -= imp * ny; q.vx += imp * nx; q.vy += imp * ny; any = true;
     }
     t += dt; step++;
     if (rec && step % rec === 0) snap();

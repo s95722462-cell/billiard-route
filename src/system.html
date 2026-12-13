@@ -256,6 +256,7 @@ function renderLearn() { const s = S.sol, A = fmt(s.A), B = fmt(s.B), C = fmt(S.
   $('lPrev').disabled = S.step === 0; $('lPrev').style.opacity = S.step === 0 ? .4 : 1; $('lNext').textContent = S.step === 4 ? '처음부터' : '다음'; }
 
 // ───── 그리기 ─────
+function watermark(g, cx, cy, wPx) { const px = wPx * 0.062; g.save(); g.font = '800 ' + px + 'px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; if ('letterSpacing' in g) g.letterSpacing = (px * 0.32) + 'px'; g.fillStyle = 'rgba(255,255,255,0.055)'; g.fillText('GEN SYSTEM', cx, cy); g.restore(); }   // 천 위의 희미한 글자
 function draw() {
   const k = S.k; g.setTransform(S.dpr, 0, 0, S.dpr, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
   const wPx = (W + 2*M) * k, hPx = (H + M + MB) * k, quizHide = S.mode === 'quiz' && !S.quiz.checked;
@@ -264,7 +265,7 @@ function draw() {
   g.fillStyle = wood; rr(0, 0, wPx, hPx, 10); g.fill(); g.strokeStyle = 'rgba(255,255,255,.07)'; g.lineWidth = 1; rr(.5, .5, wPx-1, hPx-1, 10); g.stroke();
   const c = 0.045; g.fillStyle = '#1b4a70'; g.fillRect(k*(M-c), k*(M-c), k*(W+2*c), k*(H+2*c));
   const fl = g.createRadialGradient(wPx/2, k*(M+H/2), 10, wPx/2, k*(M+H/2), wPx*0.62); fl.addColorStop(0, '#3277ab'); fl.addColorStop(1, '#27628f');
-  g.fillStyle = fl; g.fillRect(k*M, k*M, k*W, k*H);
+  g.fillStyle = fl; g.fillRect(k*M, k*M, k*W, k*H); watermark(g, k*(M + W/2), k*(M + H/2), k*W);
   g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 1; g.strokeRect(k*M+.5, k*M+.5, k*W-1, k*H-1);
   // 포인트 격자
   if (S.grid) { g.strokeStyle = 'rgba(255,255,255,.07)'; g.lineWidth = 1; g.beginPath();
