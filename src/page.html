@@ -69,6 +69,7 @@ button:focus-visible,canvas:focus-visible{outline:2px solid var(--sel);outline-o
   <div class="play" id="playBox" hidden>
     <button class="btn" id="playBtn">▶ 굴려 보기</button>
     <button class="btn" id="slowBtn" aria-pressed="false">느리게</button>
+    <button class="btn" id="sndBtn" aria-pressed="true">소리</button>
   </div>
 
   <div class="bar">
@@ -254,7 +255,24 @@ function select(i) {
   $('playBox').hidden = false; draw();
   if (innerWidth < 700) cv.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
-$('playBtn').onclick = () => { if (!S.sim) return; S.playing = true; S.playT0 = performance.now() + 200; const loop = () => { if (!S.playing) return; draw(); if (curIdx() >= cutIdx(S.sim)) { S.playing = false; draw(); return; } requestAnimationFrame(loop); }; requestAnimationFrame(loop); };
+// ───── 소리: 파일 없이 만들어 냄 (큐 타구 · 공 맞는 소리 · 쿠션) ─────
+const SND = { on: true, ac: null, noise: null };
+function sndInit() { if (SND.ac) { if (SND.ac.state === 'suspended') SND.ac.resume(); return; } const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+  SND.ac = new AC(); const n = SND.ac.sampleRate * 0.3, b = SND.ac.createBuffer(1, n, SND.ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; SND.noise = b; }
+function sndBurst(type, freq, q, dur, vol) { const ac = SND.ac, t = ac.currentTime, src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  src.buffer = SND.noise; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur); src.connect(f).connect(g).connect(ac.destination); src.start(t); src.stop(t + dur + 0.02); }
+function sndTone(f0, f1, dur, vol) { const ac = SND.ac, t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur + 0.02); }
+function sndPlay(kind, vol) { if (!SND.on || !SND.ac) return; vol = Math.max(0.15, Math.min(1, vol));
+  if (kind === 'b') { sndBurst('bandpass', 3200, 1.2, 0.035, 0.9 * vol); sndTone(2400, 1700, 0.05, 0.35 * vol); }          // 공: 짧고 맑은 "딱"
+  else if (kind === 'c') { sndBurst('lowpass', 420, 0.7, 0.09, 0.8 * vol); sndTone(150, 70, 0.11, 0.5 * vol); }            // 쿠션: 낮은 "툭"
+  else { sndBurst('bandpass', 1500, 0.9, 0.05, 0.8 * vol); sndTone(700, 380, 0.06, 0.4 * vol); } }                         // 큐: "톡"
+$('sndBtn').onclick = e => { SND.on = !SND.on; e.currentTarget.setAttribute('aria-pressed', SND.on); };
+$('playBtn').onclick = () => { if (!S.sim) return; sndInit(); S.playing = true; S.playT0 = performance.now() + 200; let ei = 0, struck = false; const evs = S.sim.ev.slice().sort((a, b) => a.t - b.t);
+  const loop = () => { if (!S.playing) return; draw(); const ts = (performance.now() - S.playT0) / 1000 * (S.slow ? 0.4 : 1);
+    if (!struck && ts >= 0) { struck = true; sndPlay('q', 0.8); }
+    while (ei < evs.length && evs[ei].t <= ts) { sndPlay(evs[ei].k, 1 - 0.12 * ei); ei++; }
+    if (curIdx() >= cutIdx(S.sim)) { S.playing = false; draw(); return; } requestAnimationFrame(loop); }; requestAnimationFrame(loop); };
 $('slowBtn').onclick = e => { S.slow = !S.slow; e.currentTarget.setAttribute('aria-pressed', S.slow); };
 $('goBtn').onclick = search;
 document.querySelectorAll('#firstSeg .btn').forEach(b => b.onclick = () => { S.firstPick = +b.dataset.v; document.querySelectorAll('#firstSeg .btn').forEach(x => x.setAttribute('aria-pressed', x === b)); clearResults(); });

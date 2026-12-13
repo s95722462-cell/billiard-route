@@ -9,3 +9,10 @@
 - 물리: 미끄럼·구름 마찰, 상하·좌우 회전, 쿠션 마찰 (단순화 모델 — 두께·힘은 참고용)
 
 구성: `src/engine.js`(물리·길 이름 판정·후보 샷) + `src/page.html`(화면) → `python build.py` → `index.html`
+
+## 화면 세 개 (2026-12-13)
+- **길 찾기** (`index.html`) — 위 설명 그대로. 「굴려 보기」에 큐 · 공 · 쿠션 소리.
+- **시스템** (`system.html`) — 파이브 앤 하프 눈금 계산판. 대대 기준, 단축 50~90, 배우기(세 숫자의 관계 · 다섯 단계).
+- **샷 연습** (`shot.html`) — 겨냥 · 당점 · 힘을 정해 쳐 보고 수구의 회전 방향과 쿠션마다 순회전 · 역회전을 봅니다.
+
+구성: `src/page.html` + `src/engine.js` → `index.html`, `src/system.html` → `system.html`, `src/shot.html` → `shot.html` (`python build.py`)
