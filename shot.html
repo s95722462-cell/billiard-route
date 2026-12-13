@@ -311,7 +311,7 @@ function shoot() { sndInit(); const sim = S.sim = simulate(S.pos, { angle: S.ang
   $('evList').innerHTML = sim.ev.slice(0, 14).map(e => e.k === 'b'
     ? `<li data-t="${e.t}"><i>●</i><span>${BALL[e.ball]} 맞힘<small>두께 ${thickName(e.thick ?? 0)}</small></span></li>`
     : `<li data-t="${e.t}"><i>${e.n}</i><span>${RAIL[e.side]} · ${e.run > 0 ? '<b class="c-run">순회전</b>' : e.run < 0 ? '<b class="c-rev">역회전</b>' : '회전 거의 없음'}<small>들어간 각 ${(e.inA * 57.3).toFixed(0)}° → 나간 각 ${(e.outA * 57.3).toFixed(0)}° ${e.outA > e.inA + 0.03 ? '(넓어짐)' : e.outA < e.inA - 0.03 ? '(좁아짐)' : ''}</small></span></li>`).join('');
-  $('hint').textContent = V3.on ? '엎드린 자세에서는 수구가 화면 밖으로 나갈 때만 시선이 천천히 따라갑니다. 좌우로 끌면 둘러봅니다. 쿠션 자리의 초록 = 순회전, 빨강 = 역회전. 멈춘 자리에서 계속하려면 「이어서 치기」.' : '동그라미 번호 = 쿠션 순서. 초록 = 순회전(각이 넓어짐), 빨강 = 역회전(각이 좁아짐). ◀ ▶ 로 장면마다 넘겨 보세요.';
+  $('hint').textContent = V3.on ? '치고 나면 일어서서 당구대 전체를 봅니다. 좌우로 끌면 둘러봅니다. 쿠션 자리의 초록 = 순회전, 빨강 = 역회전. 멈춘 자리에서 계속하려면 「이어서 치기」.' : '동그라미 번호 = 쿠션 순서. 초록 = 순회전(각이 넓어짐), 빨강 = 역회전(각이 좁아짐). ◀ ▶ 로 장면마다 넘겨 보세요.';
   sndPlay('q', 0.8); play(); }
 function play() { if (!S.sim) return; if (S.t >= S.sim.dur - 1e-6) { S.t = 0; S.evDone = 0; } S.playing = true; S.last = performance.now(); $('pauseBtn').textContent = '멈춤'; requestAnimationFrame(tick); }
 function tick(now) { if (!S.playing || !S.sim) return; const d = Math.min(0.05, (now - S.last) / 1000) * (S.slow ? 0.25 : 1); S.last = now; S.t = Math.min(S.sim.dur, S.t + d);
@@ -394,15 +394,20 @@ function draw3() { const sim = S.sim, fi = frameIdx(), f = sim ? sim.frames[fi] 
   if (V3.cam === 'top') { cam.up.set(0, 0, -1); cam.position.set(0, 3.25, 0); cam.lookAt(0, 0, 0); }
   else if (V3.cam === 'stand') { cam.up.set(0, 1, 0); cam.position.set(V3.rad * Math.sin(V3.az) * Math.cos(V3.el), V3.rad * Math.sin(V3.el), V3.rad * Math.cos(V3.az) * Math.cos(V3.el)); cam.lookAt(0, 0, 0); }
   else { const c0 = sim ? { x: sim.frames[0][0], y: sim.frames[0][1] } : S.pos[0], dx = Math.cos(S.angle), dz = -Math.sin(S.angle), cx = X3(c0.x), cz = Z3(c0.y);
-    const px = cx - dx * V3.back, pz = cz - dz * V3.back; let a = Math.atan2(dz, dx);
-    // 친 뒤에는 친 자리에 그대로 엎드린 채 고개만 돌려 수구를 따라본다 (끌면 더 둘러봄)
-    // 수구가 화면 가운데 넓은 구역(좌우 약 26도) 안에 있으면 고개를 그대로 두고, 벗어날 때만 천천히(초당 45도 이하) 돌린다 — 멀미 방지
+    const px = cx - dx * V3.back, pz = cz - dz * V3.back;
+    // 치고 나면 샷 라인 뒤에서 일어서서 당구대 전체를 본다 (시점은 고정 — 공을 쫓아 돌지 않는다). 끌면 좌우로 둘러봄
     const now = performance.now(), dts = Math.min(0.05, (now - (V3.last || now)) / 1000); V3.last = now;
-    if (sim) { if (V3.yaw == null || S.t < 0.02) V3.yaw = a; const bx = X3(f[0]) - px, bz = Z3(f[1]) - pz;
-      if (Math.hypot(bx, bz) > 0.2) { let d = Math.atan2(bz, bx) - V3.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); const dead = 0.45;
-        if (Math.abs(d) > dead) { const want = d - Math.sign(d) * dead; V3.yaw += S.playing ? Math.sign(want) * Math.min(Math.abs(want) * 3 * dts, 0.8 * dts, Math.abs(want)) : want; } }
-      a = V3.yaw + V3.look; } else { V3.look = 0; V3.yaw = null; }
-    cam.up.set(0, 1, 0); cam.position.set(px, V3.eye, pz); cam.lookAt(px + Math.cos(a) * 1.72, 0.0, pz + Math.sin(a) * 1.72); }
+    if (sim) V3.rise = S.playing ? Math.min(1, (V3.rise || 0) + dts * 1.4) : 1; else { V3.rise = 0; V3.look = 0; }
+    // 일어선 거리: 당구대 네 귀퉁이가 모두 화면에 들어오는 가장 가까운 거리를 샷마다 한 번 찾는다
+    if (sim && V3.fitSim !== sim) { V3.fitSim = sim; V3.vec = V3.vec || new THREE.Vector3(); const mg = 0.14; let d = 2.0;
+      for (; d < 4.6; d += 0.1) { cam.up.set(0, 1, 0); cam.position.set(cx * 0.2 - dx * d, 1.75, cz * 0.2 - dz * d); cam.lookAt(0, 0, 0); cam.updateMatrixWorld();
+        if ([[-1, -1], [1, -1], [-1, 1], [1, 1]].every(q => { const v = V3.vec.set(q[0] * (W/2 + mg), 0.04, q[1] * (H/2 + mg)).project(cam); return Math.abs(v.x) < 0.95 && Math.abs(v.y) < 0.93 && v.z < 1; })) break; }
+      V3.sd = d; }
+    const u = V3.rise, e = u * u * (3 - 2 * u), sd = V3.sd || 2.9, ox = cx * 0.2 - dx * sd, oz = cz * 0.2 - dz * sd;   // 일어선 자리: 샷 방향 뒤쪽
+    const lx = px + (ox - px) * e, ly = V3.eye + (1.75 - V3.eye) * e, lz = pz + (oz - pz) * e;
+    let tx3 = (px + dx * 1.72) * (1 - e), tz3 = (pz + dz * 1.72) * (1 - e);                                           // 보는 곳: 겨냥 앞 → 당구대 한가운데
+    if (V3.look) { const rx = tx3 - lx, rz = tz3 - lz, c = Math.cos(V3.look), sn = Math.sin(V3.look); tx3 = lx + rx * c - rz * sn; tz3 = lz + rx * sn + rz * c; }
+    cam.up.set(0, 1, 0); cam.position.set(lx, ly, lz); cam.lookAt(tx3, 0.0, tz3); }
   V3.rdr.render(V3.scene, cam); }
 document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { const want = b.dataset.view === '3d';
   const apply = on => { V3.on = on; document.querySelectorAll('[data-view]').forEach(x => x.setAttribute('aria-pressed', (x.dataset.view === '3d') === on)); c3.hidden = !on; cv.hidden = on; $('camSeg').hidden = !on; if (!S.sim) $('hint').textContent = aimHint(); layout(); };
